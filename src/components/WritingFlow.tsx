@@ -65,7 +65,9 @@ interface WritingFlowProps {
   whatIChanged: string;
   onWhatIChangedChange: (val: string) => void;
   hintData: CoachHintResponse | null;
-  hintsUsed: number;
+  hintsUsed: 1 | 2 | 3;
+  activeHintView: 1 | 2 | 3;
+  onSelectHintView: (viewStep: 1 | 2 | 3) => void;
   loadingHint: boolean;
   evalData: EvaluateRewriteResponse | null;
   loadingEval: boolean;
@@ -125,6 +127,8 @@ export function WritingFlow({
   onWhatIChangedChange,
   hintData,
   hintsUsed,
+  activeHintView,
+  onSelectHintView,
   loadingHint,
   evalData,
   loadingEval,
@@ -855,143 +859,190 @@ export function WritingFlow({
                 </p>
               </div>
             ) : hintData ? (
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-                {/* Highlighted Draft */}
-                <div className="lg:col-span-6 bg-white border border-[#E5E7EB] rounded-[20px] p-6 diary-card-shadow space-y-5">
-                  <div className="flex items-center justify-between gap-2 border-b border-[#F3F4F6] pb-3">
-                    <h2 className="font-display text-[1.25rem] font-bold text-[#1F2937]">
-                      Your Draft
-                    </h2>
-                    <span className="text-[1rem] text-[#B45309] font-bold">
-                      Focus here
-                    </span>
-                  </div>
-                  <HighlightedDraft
-                    draft={firstDraft}
-                    highlightedSentence={hintData.highlightedSentence}
-                  />
+              (() => {
+                const currentHint = hintData.ladder?.[activeHintView] ?? {
+                  praise: hintData.praise,
+                  fix: hintData.fix,
+                  question: hintData.question,
+                  koreanHelp: hintData.koreanHelp,
+                  examplePattern: hintData.examplePattern,
+                };
+                const currentExample =
+                  activeHintView === 3
+                    ? (
+                        currentHint.examplePattern ??
+                        hintData.examplePattern ??
+                        ''
+                      ).trim()
+                    : '';
 
-                  {/* Level-gated Timeline Guide */}
-                  <TimelineWidget level={level} timeline={hintData.timeline} />
-                </div>
-
-                {/* AI Coach Feedback Card */}
-                <div className="lg:col-span-6 bg-white border border-[#E5E7EB] rounded-[20px] p-6 diary-card-shadow space-y-5">
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F3F4F6] pb-3">
-                    <div className="space-y-0.5">
-                      <h2 className="font-display text-[1.25rem] font-bold text-[#1F2937]">
-                        Diary Partner
-                      </h2>
-                      <p className="text-[1rem] text-[#4B5563] tabular-nums">
-                        Hint {hintsUsed} of 3
-                        {hintData.usedFallback ? ' · Prepared coach hint' : ''}
-                      </p>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => setShowKoreanHelp((v) => !v)}
-                      className={`min-h-[44px] px-4 py-2 rounded-xl border-2 text-[1rem] font-bold inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
-                        showKoreanHelp
-                          ? 'bg-[#5B3EE0] border-[#5B3EE0] text-white'
-                          : 'bg-[#FFFDF9] border-[#D1D5DB] text-[#1F2937] hover:bg-[#F3F0FF] hover:border-[#5B3EE0]'
-                      }`}
-                    >
-                      <Languages className="w-4 h-4" />
-                      <span>한국어 도움</span>
-                    </button>
-                  </div>
-
-                  {/* Praise / Fix / Question */}
-                  <div className="space-y-4">
-                    <div className="bg-[#DFF4EB] border border-[#9FDAC2] rounded-2xl p-4 space-y-1.5">
-                      <div className="text-[1rem] font-extrabold text-[#135D47]">
-                        Praise
-                      </div>
-                      <p className="text-[1.125rem] text-[#1F2937] leading-[1.6]">
-                        {hintData.praise}
-                      </p>
-                      {showKoreanHelp && (
-                        <p className="text-[1rem] text-[#135D47] pt-2 border-t border-[#9FDAC2] leading-[1.6]">
-                          {hintData.koreanHelp.praiseKo}
-                        </p>
-                      )}
-                    </div>
-
-                    <div className="bg-[#FEF9C3] border border-[#F59E0B] rounded-2xl p-4 space-y-1.5">
-                      <div className="text-[1rem] font-extrabold text-[#92400E]">
-                        Fix
-                      </div>
-                      <p className="text-[1.125rem] text-[#1F2937] leading-[1.6]">
-                        {hintData.fix}
-                      </p>
-                      {showKoreanHelp && (
-                        <p className="text-[1rem] text-[#78350F] pt-2 border-t border-[#FCD34D] leading-[1.6]">
-                          {hintData.koreanHelp.fixKo}
-                        </p>
-                      )}
-                    </div>
-
-                    <div className="bg-[#F3F0FF] border border-[#C4B5FD] rounded-2xl p-4 space-y-1.5">
-                      <div className="text-[1rem] font-extrabold text-[#4C30C9]">
-                        Question
-                      </div>
-                      <p className="text-[1.125rem] text-[#1F2937] font-semibold leading-[1.6]">
-                        {hintData.question}
-                      </p>
-                      {showKoreanHelp && (
-                        <p className="text-[1rem] text-[#4C30C9] pt-2 border-t border-[#C4B5FD] leading-[1.6]">
-                          {hintData.koreanHelp.questionKo}
-                        </p>
-                      )}
-                    </div>
-
-                    {hintData.isUncertain && (
-                      <p className="text-[1rem] text-[#374151] bg-[#F9FAFB] border border-[#E5E7EB] rounded-xl px-4 py-3 leading-[1.6]">
-                        Tip: If you are unsure about a word, check your English
-                        dictionary or textbook.
-                      </p>
-                    )}
-
-                    {/* Hint 3: Different-sentence pattern example */}
-                    {hintsUsed >= 3 && hintData.examplePattern && (
-                      <div className="bg-[#F9FAFB] border border-[#D1D5DB] rounded-2xl p-4 space-y-1.5">
-                        <div className="text-[1rem] font-bold text-[#374151]">
-                          Hint 3 · Example Pattern (Different Sentence)
-                        </div>
-                        <p className="text-[1.125rem] text-[#1F2937] italic leading-[1.6]">
-                          &ldquo;{hintData.examplePattern}&rdquo;
-                        </p>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Hint Ladder Progression + Disclaimer */}
-                  <div className="pt-3 flex flex-wrap items-center justify-between gap-3 border-t border-[#F3F4F6]">
-                    {hintsUsed < 3 ? (
-                      <button
-                        type="button"
-                        onClick={onRequestMoreHint}
-                        className="min-h-[48px] px-5 py-2.5 rounded-xl border-2 border-[#D1D5DB] bg-white hover:bg-[#F3F0FF] hover:border-[#5B3EE0] text-[1rem] font-bold text-[#1F2937] inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
-                      >
-                        <HelpCircle className="w-5 h-5 text-[#5B3EE0]" />
-                        <span>
-                          {hintsUsed === 1
-                            ? 'Need Hint 2?'
-                            : 'Need Hint 3 (pattern example)?'}
+                return (
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                    {/* Highlighted Draft */}
+                    <div className="lg:col-span-6 bg-white border border-[#E5E7EB] rounded-[20px] p-6 diary-card-shadow space-y-5">
+                      <div className="flex items-center justify-between gap-2 border-b border-[#F3F4F6] pb-3">
+                        <h2 className="font-display text-[1.25rem] font-bold text-[#1F2937]">
+                          Your Draft
+                        </h2>
+                        <span className="text-[1rem] text-[#B45309] font-bold">
+                          Focus here
                         </span>
-                      </button>
-                    ) : (
-                      <span className="text-[1rem] text-[#374151] font-medium">
-                        Now try rewriting the highlighted part in Step 4!
-                      </span>
-                    )}
-                    <span className="text-[0.875rem] text-[#4B5563]">
-                      {AI_DISCLAIMER_TEXT}
-                    </span>
+                      </div>
+                      <HighlightedDraft
+                        draft={firstDraft}
+                        highlightedSentence={hintData.highlightedSentence}
+                      />
+
+                      {/* Level-gated Timeline Guide */}
+                      <TimelineWidget level={level} timeline={hintData.timeline} />
+                    </div>
+
+                    {/* AI Coach Feedback Card */}
+                    <div className="lg:col-span-6 bg-white border border-[#E5E7EB] rounded-[20px] p-6 diary-card-shadow space-y-5">
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F3F4F6] pb-3">
+                        <div className="space-y-0.5">
+                          <h2 className="font-display text-[1.25rem] font-bold text-[#1F2937]">
+                            Diary Partner
+                          </h2>
+                          <p className="text-[1rem] text-[#4B5563] tabular-nums">
+                            Hint {activeHintView} of 3
+                            {hintData.usedFallback ? ' · Prepared coach hint' : ''}
+                          </p>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => setShowKoreanHelp((v) => !v)}
+                          className={`min-h-[44px] px-4 py-2 rounded-xl border-2 text-[1rem] font-bold inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
+                            showKoreanHelp
+                              ? 'bg-[#5B3EE0] border-[#5B3EE0] text-white'
+                              : 'bg-[#FFFDF9] border-[#D1D5DB] text-[#1F2937] hover:bg-[#F3F0FF] hover:border-[#5B3EE0]'
+                          }`}
+                        >
+                          <Languages className="w-4 h-4" />
+                          <span>한국어 도움</span>
+                        </button>
+                      </div>
+
+                      {/* Unlocked Hint Switcher (only shows hints already opened) */}
+                      {hintsUsed > 1 && (
+                        <div
+                          role="group"
+                          aria-label="Opened hints"
+                          className="flex flex-wrap items-center gap-2"
+                        >
+                          {([1, 2, 3] as const)
+                            .filter((n) => n <= hintsUsed)
+                            .map((n) => (
+                              <button
+                                key={n}
+                                type="button"
+                                aria-pressed={activeHintView === n}
+                                onClick={() => onSelectHintView(n)}
+                                className={`min-h-[38px] px-3.5 py-1 rounded-xl border text-[1rem] font-bold cursor-pointer transition-colors ${
+                                  activeHintView === n
+                                    ? 'bg-[#5B3EE0] border-[#5B3EE0] text-white'
+                                    : 'bg-[#FFFDF9] border-[#D1D5DB] text-[#374151] hover:border-[#5B3EE0]'
+                                }`}
+                              >
+                                Hint {n}
+                              </button>
+                            ))}
+                        </div>
+                      )}
+
+                      {/* Praise / Fix / Question */}
+                      <div className="space-y-4">
+                        <div className="bg-[#DFF4EB] border border-[#9FDAC2] rounded-2xl p-4 space-y-1.5">
+                          <div className="text-[1rem] font-extrabold text-[#135D47]">
+                            Praise
+                          </div>
+                          <p className="text-[1.125rem] text-[#1F2937] leading-[1.6]">
+                            {currentHint.praise}
+                          </p>
+                          {showKoreanHelp && (
+                            <p className="text-[1rem] text-[#135D47] pt-2 border-t border-[#9FDAC2] leading-[1.6]">
+                              {currentHint.koreanHelp.praiseKo}
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="bg-[#FEF9C3] border border-[#F59E0B] rounded-2xl p-4 space-y-1.5">
+                          <div className="text-[1rem] font-extrabold text-[#92400E]">
+                            Fix
+                          </div>
+                          <p className="text-[1.125rem] text-[#1F2937] leading-[1.6]">
+                            {currentHint.fix}
+                          </p>
+                          {showKoreanHelp && (
+                            <p className="text-[1rem] text-[#78350F] pt-2 border-t border-[#FCD34D] leading-[1.6]">
+                              {currentHint.koreanHelp.fixKo}
+                            </p>
+                          )}
+                        </div>
+
+                        {/* Hint 3: Same-pattern different-sentence example (only when available) */}
+                        {activeHintView === 3 && currentExample && (
+                          <div className="bg-[#F9FAFB] border border-[#D1D5DB] rounded-2xl p-4 space-y-1.5">
+                            <div className="text-[1rem] font-bold text-[#374151]">
+                              Example Pattern (Different Sentence)
+                            </div>
+                            <p className="text-[1.125rem] text-[#1F2937] italic leading-[1.6]">
+                              &ldquo;{currentExample}&rdquo;
+                            </p>
+                          </div>
+                        )}
+
+                        <div className="bg-[#F3F0FF] border border-[#C4B5FD] rounded-2xl p-4 space-y-1.5">
+                          <div className="text-[1rem] font-extrabold text-[#4C30C9]">
+                            Question
+                          </div>
+                          <p className="text-[1.125rem] text-[#1F2937] font-semibold leading-[1.6]">
+                            {currentHint.question}
+                          </p>
+                          {showKoreanHelp && (
+                            <p className="text-[1rem] text-[#4C30C9] pt-2 border-t border-[#C4B5FD] leading-[1.6]">
+                              {currentHint.koreanHelp.questionKo}
+                            </p>
+                          )}
+                        </div>
+
+                        {hintData.isUncertain && activeHintView >= 2 && (
+                          <p className="text-[1rem] text-[#374151] bg-[#F9FAFB] border border-[#E5E7EB] rounded-xl px-4 py-3 leading-[1.6]">
+                            Tip: If you are unsure about a word, check your English
+                            dictionary or textbook.
+                          </p>
+                        )}
+                      </div>
+
+                      {/* Hint Ladder Progression + Disclaimer */}
+                      <div className="pt-3 flex flex-wrap items-center justify-between gap-3 border-t border-[#F3F4F6]">
+                        {hintsUsed < 3 ? (
+                          <button
+                            type="button"
+                            onClick={onRequestMoreHint}
+                            className="min-h-[48px] px-5 py-2.5 rounded-xl border-2 border-[#D1D5DB] bg-white hover:bg-[#F3F0FF] hover:border-[#5B3EE0] text-[1rem] font-bold text-[#1F2937] inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
+                          >
+                            <HelpCircle className="w-5 h-5 text-[#5B3EE0]" />
+                            <span>
+                              {hintsUsed === 1
+                                ? 'Need Hint 2?'
+                                : 'Need Hint 3 (pattern example)?'}
+                            </span>
+                          </button>
+                        ) : (
+                          <span className="text-[1rem] text-[#374151] font-medium">
+                            Now try rewriting the highlighted part in Step 4!
+                          </span>
+                        )}
+                        <span className="text-[0.875rem] text-[#4B5563]">
+                          {AI_DISCLAIMER_TEXT}
+                        </span>
+                      </div>
+                    </div>
                   </div>
-                </div>
-              </div>
+                );
+              })()
             ) : null}
           </section>
         )}

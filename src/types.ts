@@ -31,14 +31,36 @@ export interface KoreanHelp {
   questionKo: string;
 }
 
+export type HintErrorCategory =
+  | 'meaning_or_missing_core'
+  | 'missing_small_word'
+  | 'grammar'
+  | 'word_choice'
+  | 'spelling'
+  | 'none';
+
+export interface SingleHintStep {
+  praise: string;
+  fix: string;
+  question: string;
+  koreanHelp: KoreanHelp;
+  examplePattern?: string;
+}
+
 export interface CoachHintResponse {
   highlightedSentence: string;
   timeline: TimelineCategory;
+  errorCategory?: HintErrorCategory;
   praise: string;
   fix: string;
   question: string;
   koreanHelp: KoreanHelp;
   examplePattern: string;
+  ladder?: {
+    1: SingleHintStep;
+    2: SingleHintStep;
+    3: SingleHintStep;
+  };
   isUncertain: boolean;
   usedFallback?: boolean;
 }

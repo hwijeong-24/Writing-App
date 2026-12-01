@@ -99,7 +99,8 @@ function WriaryApp() {
   const [whatIChanged, setWhatIChanged] = useState('');
 
   const [hintData, setHintData] = useState<CoachHintResponse | null>(null);
-  const [hintsUsed, setHintsUsed] = useState(1);
+  const [hintsUsed, setHintsUsed] = useState<1 | 2 | 3>(1);
+  const [activeHintView, setActiveHintView] = useState<1 | 2 | 3>(1);
   const [loadingHint, setLoadingHint] = useState(false);
 
   const [evalData, setEvalData] = useState<EvaluateRewriteResponse | null>(null);
@@ -340,6 +341,7 @@ function WriaryApp() {
     setWhatIChanged('');
     setHintData(null);
     setHintsUsed(1);
+    setActiveHintView(1);
     setEvalData(null);
     setSavedSuccess(false);
     setSaveError(null);
@@ -399,28 +401,63 @@ function WriaryApp() {
         throw new Error(data?.message || data?.error || 'Coach unavailable');
       }
 
-      setHintData(data as CoachHintResponse);
+      const received = data as CoachHintResponse;
+      setHintData(received);
       setHintsUsed(targetHintStep);
+      setActiveHintView(targetHintStep);
       setLastHintedDraft(firstDraft);
     } catch {
       const firstSentence =
         firstDraft.match(/[^.!?]+[.!?]?/)?.[0]?.trim() || firstDraft.trim();
+      const backupLadder = {
+        1: {
+          praise: 'Great job sharing your day in English!',
+          fix: 'Please look at the highlighted sentence.',
+          question: 'Read it again. Does it sound natural?',
+          koreanHelp: {
+            praiseKo: '영어로 오늘 하루를 잘 적어 주었어요!',
+            fixKo: '강조된 문장을 천천히 살펴보세요.',
+            questionKo: '다시 읽어 볼까요? 자연스럽게 들리나요?',
+          },
+        },
+        2: {
+          praise: 'Your ideas are easy to follow.',
+          fix: 'Check each word and any small connecting words here.',
+          question: 'Is a small word missing or hard to read?',
+          koreanHelp: {
+            praiseKo: '글의 흐름이 이해하기 쉬워요.',
+            fixKo: '단어나 작은 연결 단어가 빠지지 않았는지 확인해 보세요.',
+            questionKo: '빠진 작은 단어나 어색한 부분이 있나요?',
+          },
+        },
+        3: {
+          praise: 'Great effort polishing your writing!',
+          fix: 'Read the highlighted sentence out loud slowly.',
+          question: 'Can you polish one word or add one small detail?',
+          koreanHelp: {
+            praiseKo: '글을 다듬으려는 노력이 정말 멋져요!',
+            fixKo: '강조된 문장을 천천히 소리 내어 읽어 보세요.',
+            questionKo: '단어 하나를 다듬거나 짧은 설명을 하나 더해 볼까요?',
+          },
+          examplePattern: '',
+        },
+      };
+      const activeBackup = backupLadder[targetHintStep];
       setHintData({
         highlightedSentence: firstSentence,
         timeline: 'past',
-        praise: 'Great job sharing your day in English!',
-        fix: 'Check the words and grammar in the highlighted sentence.',
-        question: 'Is anything missing or unclear in this sentence?',
-        koreanHelp: {
-          praiseKo: '영어로 오늘 하루를 잘 적어 주었어요!',
-          fixKo: '강조된 문장의 단어와 문법을 다시 확인해 보세요.',
-          questionKo: '이 문장에 빠진 단어나 어색한 부분이 있나요?',
-        },
-        examplePattern: 'Yesterday, I went to the library with my friend.',
+        errorCategory: 'none',
+        praise: activeBackup.praise,
+        fix: activeBackup.fix,
+        question: activeBackup.question,
+        koreanHelp: activeBackup.koreanHelp,
+        examplePattern: '',
+        ladder: backupLadder,
         isUncertain: true,
         usedFallback: true,
       });
       setHintsUsed(targetHintStep);
+      setActiveHintView(targetHintStep);
       setLastHintedDraft(firstDraft);
     } finally {
       setLoadingHint(false);
@@ -518,6 +555,20 @@ function WriaryApp() {
 
   const handleRequestMoreHint = async () => {
     const nextHint = Math.min(3, hintsUsed + 1) as 1 | 2 | 3;
+    if (hintData?.ladder?.[nextHint]) {
+      const nextStepData = hintData.ladder[nextHint];
+      setHintData({
+        ...hintData,
+        praise: nextStepData.praise,
+        fix: nextStepData.fix,
+        question: nextStepData.question,
+        koreanHelp: nextStepData.koreanHelp,
+        examplePattern: hintData.ladder[3]?.examplePattern || '',
+      });
+      setHintsUsed(nextHint);
+      setActiveHintView(nextHint);
+      return;
+    }
     await fetchHint(nextHint, hintData?.highlightedSentence);
   };
 
@@ -701,6 +752,12 @@ function WriaryApp() {
           onWhatIChangedChange={setWhatIChanged}
           hintData={hintData}
           hintsUsed={hintsUsed}
+          activeHintView={activeHintView}
+          onSelectHintView={(viewStep) => {
+            if (viewStep <= hintsUsed) {
+              setActiveHintView(viewStep);
+            }
+          }}
           loadingHint={loadingHint}
           evalData={evalData}
           loadingEval={loadingEval}
