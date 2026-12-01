@@ -146,6 +146,7 @@ interface KoreanHelp {
   praiseKo: string;
   fixKo: string;
   questionKo: string;
+  exampleKo?: string;
 }
 
 interface SingleHintStep {
@@ -168,12 +169,13 @@ interface HintPayload {
   highlightedSentence: string;
   timeline: 'past' | 'today' | 'future';
   errorCategory?: HintErrorCategory;
+  noErrors?: boolean;
   praise: string;
   fix: string;
   question: string;
   koreanHelp: KoreanHelp;
   examplePattern: string;
-  ladder: {
+  ladder?: {
     1: SingleHintStep;
     2: SingleHintStep;
     3: SingleHintStep;
@@ -295,6 +297,8 @@ function normalizeStep(
     sanitizeCoachText(raw?.question?.trim() || fallback.question)
   );
   const limited = limitEmojis(praise, fix, question);
+  const exampleKo =
+    raw?.koreanHelp?.exampleKo?.trim() || fallback.koreanHelp.exampleKo;
   return {
     praise: limited.praise,
     fix: limited.fix,
@@ -304,6 +308,7 @@ function normalizeStep(
       fixKo: raw?.koreanHelp?.fixKo?.trim() || fallback.koreanHelp.fixKo,
       questionKo:
         raw?.koreanHelp?.questionKo?.trim() || fallback.koreanHelp.questionKo,
+      ...(exampleKo ? { exampleKo } : {}),
     },
     ...(raw?.examplePattern !== undefined || fallback.examplePattern !== undefined
       ? { examplePattern: (raw?.examplePattern ?? fallback.examplePattern ?? '').trim() }
@@ -332,6 +337,154 @@ function isSameAsStudentSentence(example: string, studentSentence: string): bool
   const wordsB = b.split(' ');
   const overlap = wordsB.filter((w) => wordsA.has(w)).length;
   return wordsB.length >= 3 && overlap / Math.max(wordsA.size, wordsB.length) >= 0.85;
+}
+
+function getPatternFallbackExample(
+  category: HintErrorCategory,
+  specificPattern: string,
+  studentSentence: string,
+  timeline: 'past' | 'today' | 'future'
+): { examplePattern: string; exampleKo: string } {
+  const pickDistinct = (primary: string, backup: string) =>
+    isSameAsStudentSentence(primary, studentSentence) ? backup : primary;
+
+  const patternLower = specificPattern.toLowerCase();
+
+  if (category === 'missing_small_word') {
+    if (/preposition|connect|went|listen|talk|wait|arrive|of\b/.test(patternLower)) {
+      if (/listen/i.test(studentSentence)) {
+        return {
+          examplePattern: pickDistinct(
+            'She listened to a happy song.',
+            'He listened to calming music at night.'
+          ),
+          exampleKo:
+            '‘listened to’처럼 동사 뒤에 알맞은 전치사(작은 연결 단어)를 넣은 예시예요.',
+        };
+      }
+      return {
+        examplePattern: pickDistinct(
+          'After lunch, he walked to the park.',
+          'Yesterday morning, she walked to the bus stop.'
+        ),
+        exampleKo:
+          '‘walked to the park’처럼 동작 뒤에 장소를 이어 주는 전치사를 넣은 예시예요.',
+      };
+    }
+    return {
+      examplePattern: pickDistinct(
+        'Yesterday was a great day.',
+        'Last Monday was a sunny day.'
+      ),
+      exampleKo:
+        '‘a great day’처럼 단수 명사 앞에 작은 단어(관사)를 넣은 예시예요.',
+    };
+  }
+
+  if (category === 'meaning_or_missing_core') {
+    if (/verb|linking/.test(patternLower)) {
+      return {
+        examplePattern: pickDistinct(
+          'Yesterday was busy, and I felt tired.',
+          'Last Friday was fun, and we felt proud.'
+        ),
+        exampleKo:
+          '주어 뒤에 ‘was’나 ‘felt’ 같은 동사를 넣어 문장을 완성한 예시예요.',
+      };
+    }
+    return {
+      examplePattern: pickDistinct(
+        'He watched a funny movie with his sister.',
+        'She ate sweet strawberries with her cousin.'
+      ),
+      exampleKo:
+        '동사 뒤에 무엇을 했는지 나타내는 대상을 빠짐없이 넣은 예시예요.',
+    };
+  }
+
+  if (category === 'grammar') {
+    if (/uncountable|count|plural|homework/.test(patternLower)) {
+      return {
+        examplePattern: pickDistinct(
+          'She had a lot of homework yesterday.',
+          'We drank some cold water after class.'
+        ),
+        exampleKo:
+          '셀 수 없는 명사에는 -s를 붙이지 않고 ‘a lot of’ 등으로 표현한 예시예요.',
+      };
+    }
+    if (/order|very/.test(patternLower)) {
+      return {
+        examplePattern: pickDistinct(
+          'I like soccer very much.',
+          'She enjoys reading comics very much.'
+        ),
+        exampleKo:
+          '‘very much’처럼 꾸며 주는 말의 자연스러운 문장 위치를 보여 주는 예시예요.',
+      };
+    }
+    if (timeline === 'future' || /future|tomorrow|will/.test(patternLower)) {
+      return {
+        examplePattern: pickDistinct(
+          'Next Sunday, I will clean my room.',
+          'Tomorrow afternoon, I will visit my cousin.'
+        ),
+        exampleKo:
+          '미래의 계획을 말할 때 동사 앞에 ‘will’을 함께 쓴 예시예요.',
+      };
+    }
+    return {
+      examplePattern: pickDistinct(
+        'Last Friday, I visited my grandmother.',
+        'Yesterday, he finished his science project.'
+      ),
+      exampleKo:
+        '문장의 시간과 문법 형태를 알맞게 맞춘 예시 문장이에요.',
+    };
+  }
+
+  if (category === 'spelling') {
+    return {
+      examplePattern: pickDistinct(
+        'I smiled because the weather was nice.',
+        'We laughed because the story was funny.'
+      ),
+      exampleKo:
+        '‘because’처럼 자주 헷갈리는 단어의 철자를 정확히 쓴 예시예요.',
+    };
+  }
+
+  if (category === 'word_choice') {
+    return {
+      examplePattern: pickDistinct(
+        'After school, I felt very proud of myself.',
+        'In the evening, I felt calm and happy.'
+      ),
+      exampleKo:
+        '상황과 느낌에 어울리는 자연스러운 영어 표현을 고른 예시예요.',
+    };
+  }
+
+  // Already correct ('none') -> show enriching detail pattern matching timeframe
+  if (timeline === 'future') {
+    return {
+      examplePattern: pickDistinct(
+        'Next Saturday, I will bake cookies with my brother.',
+        'Tomorrow evening, I will read a comic book at home.'
+      ),
+      exampleKo:
+        '미래 계획 문장에 ‘누구와, 어디서’ 같은 구체적인 내용을 더한 예시예요.',
+    };
+  }
+
+  return {
+    examplePattern: pickDistinct(
+      'After school, I ate sweet strawberries with my brother.',
+      'Yesterday afternoon, we played board games at home.'
+    ),
+    exampleKo:
+      '문법이 맞은 문장에 ‘언제, 무엇을, 누구와’ 같은 세부 내용을 더한 예시예요.',
+  };
 }
 
 function buildFallbackHint(
@@ -398,12 +551,14 @@ function buildFallbackHint(
       },
       3: {
         praise: 'You kept trying and that helps you grow!',
-        fix: `Look at this: "${example}"`,
+        fix: 'Try using the same pattern as the example below.',
         question: 'Can you use the same pattern in your sentence?',
         koreanHelp: {
           praiseKo: '계속 고쳐 보려는 모습이 정말 좋아요.',
-          fixKo: `이 문장을 살펴보세요: "${example}"`,
+          fixKo: '아래 예시 문장의 패턴을 내 문장에 적용해 보세요.',
           questionKo: '같은 패턴을 내 문장에 써 볼까요?',
+          exampleKo:
+            '‘watched’ 뒤에 무엇을 보았는지(a funny movie) 대상을 넣은 예시예요.',
         },
         examplePattern: example,
       },
@@ -438,12 +593,14 @@ function buildFallbackHint(
       },
       3: {
         praise: 'Great effort polishing your diary!',
-        fix: `Look at this: "${example}"`,
+        fix: 'Try using the same pattern as the example below.',
         question: 'Can you use the same pattern in your sentence?',
         koreanHelp: {
           praiseKo: '일기를 다듬으려는 노력이 멋져요!',
-          fixKo: `이 문장을 살펴보세요: "${example}"`,
+          fixKo: '아래 예시 문장의 패턴을 살펴보고 내 문장에 써 보세요.',
           questionKo: '같은 패턴을 내 문장에 써 볼까요?',
+          exampleKo:
+            '‘a great day’처럼 단수 명사 앞에 작은 단어(a/an)를 넣은 예시예요.',
         },
         examplePattern: example,
       },
@@ -482,12 +639,14 @@ function buildFallbackHint(
       },
       3: {
         praise: 'Great effort polishing your sentence!',
-        fix: `Look at this: "${example}"`,
+        fix: 'Try using the same pattern as the example below.',
         question: 'Can you use the same pattern in your sentence?',
         koreanHelp: {
           praiseKo: '문장을 다듬으려는 노력이 멋져요!',
-          fixKo: `이 문장을 살펴보세요: "${example}"`,
+          fixKo: '아래 예시 문장의 패턴을 살펴보고 내 문장에 써 보세요.',
           questionKo: '같은 패턴을 내 문장에 써 볼까요?',
+          exampleKo:
+            '동작이나 말 뒤에 작은 연결 단어(전치사 to/of)를 넣은 예시예요.',
         },
         examplePattern: example,
       },
@@ -522,12 +681,14 @@ function buildFallbackHint(
       },
       3: {
         praise: 'Nice effort checking your grammar!',
-        fix: `Look at this: "${example}"`,
+        fix: 'Try using the same pattern as the example below.',
         question: 'Can you use the same pattern in your sentence?',
         koreanHelp: {
           praiseKo: '문법을 스스로 확인하는 모습이 좋아요!',
-          fixKo: `이 문장을 살펴보세요: "${example}"`,
+          fixKo: '아래 예시 문장의 패턴을 살펴보고 내 문장에 써 보세요.',
           questionKo: '같은 패턴을 내 문장에 써 볼까요?',
+          exampleKo:
+            '‘homework’처럼 셀 수 없는 명사는 -s 없이 ‘a lot of homework’처럼 쓰는 예시예요.',
         },
         examplePattern: example,
       },
@@ -558,12 +719,14 @@ function buildFallbackHint(
       },
       3: {
         praise: 'Keep going, you are almost there!',
-        fix: `Look at this: "${example}"`,
+        fix: 'Try using the same pattern as the example below.',
         question: 'Can you use the same pattern in your sentence?',
         koreanHelp: {
           praiseKo: '조금만 더 다듬으면 멋진 문장이 돼요!',
-          fixKo: `이 문장을 살펴보세요: "${example}"`,
+          fixKo: '아래 예시 문장의 패턴을 살펴보고 내 문장에 써 보세요.',
           questionKo: '같은 패턴을 내 문장에 써 볼까요?',
+          exampleKo:
+            '주어 뒤에 ‘was’나 ‘felt’ 같은 동사를 넣어 문장을 완성한 예시예요.',
         },
         examplePattern: example,
       },
@@ -594,12 +757,14 @@ function buildFallbackHint(
       },
       3: {
         praise: 'Great job checking sentence order!',
-        fix: `Look at this: "${example}"`,
+        fix: 'Try using the same pattern as the example below.',
         question: 'Can you use the same pattern in your sentence?',
         koreanHelp: {
           praiseKo: '문장 순서를 살펴보는 모습이 좋아요!',
-          fixKo: `이 문장을 살펴보세요: "${example}"`,
+          fixKo: '아래 예시 문장의 단어 순서를 살펴보세요.',
           questionKo: '같은 패턴을 내 문장에 써 볼까요?',
+          exampleKo:
+            '‘very much’를 문장 끝부분에 놓아 자연스럽게 만든 예시예요.',
         },
         examplePattern: example,
       },
@@ -630,12 +795,14 @@ function buildFallbackHint(
       },
       3: {
         praise: 'Great effort polishing your diary!',
-        fix: `Look at this: "${example}"`,
+        fix: 'Try using the same pattern as the example below.',
         question: 'Can you use the same pattern in your sentence?',
         koreanHelp: {
           praiseKo: '일기를 다듬으려는 노력이 멋져요!',
-          fixKo: `이 문장을 살펴보세요: "${example}"`,
+          fixKo: '아래 예시 문장의 동사 모양을 살펴보세요.',
           questionKo: '같은 패턴을 내 문장에 써 볼까요?',
+          exampleKo:
+            '이미 일어난 일을 말할 때 동사를 과거형(visited)으로 바꾼 예시예요.',
         },
         examplePattern: example,
       },
@@ -666,12 +833,14 @@ function buildFallbackHint(
       },
       3: {
         praise: 'Great job thinking ahead!',
-        fix: `Look at this: "${example}"`,
+        fix: 'Try using the same pattern as the example below.',
         question: 'Can you use the same pattern in your sentence?',
         koreanHelp: {
           praiseKo: '내일 계획까지 잘 이어 썼어요!',
-          fixKo: `이 문장을 살펴보세요: "${example}"`,
+          fixKo: '아래 예시 문장의 미래 표현을 살펴보세요.',
           questionKo: '같은 패턴을 내 문장에 써 볼까요?',
+          exampleKo:
+            '내일 계획을 말할 때 동사 앞에 ‘will’을 함께 쓴 예시예요.',
         },
         examplePattern: example,
       },
@@ -706,93 +875,90 @@ function buildFallbackHint(
       },
       3: {
         praise: 'Good eye for checking your words!',
-        fix: `Look at this: "${example}"`,
+        fix: 'Try checking your spelling with the example below.',
         question: 'Can you check your spelling with this pattern?',
         koreanHelp: {
           praiseKo: '단어를 꼼꼼히 살피는 모습이 멋져요!',
-          fixKo: `이 문장을 살펴보세요: "${example}"`,
+          fixKo: '아래 예시 문장을 참고해 단어 철자를 확인해 보세요.',
           questionKo: '이 문장을 참고해 철자를 다시 확인해 볼까요?',
+          exampleKo:
+            '‘because’처럼 헷갈리기 쉬운 단어의 철자를 정확히 쓴 예시예요.',
         },
         examplePattern: example,
       },
     };
   } else {
-    errorCategory = 'none';
-    const wordCount = target.trim().split(/\s+/).length;
     const looksClean =
-      wordCount >= 3 &&
-      /\b(was|were|am|is|are|will|had|went|felt|did|studied|played|ate|watched|visited|took|read|wrote|made)\b/i.test(
-        target
+      sentences.length > 0 &&
+      sentences.every(
+        (s) =>
+          s.trim().split(/\s+/).length >= 3 &&
+          /\b(was|were|am|is|are|will|had|went|felt|did|studied|played|ate|watched|visited|took|read|wrote|made)\b/i.test(
+            s
+          )
       );
+
     if (looksClean) {
-      ladder = {
-        1: {
-          praise: 'Nice work writing clearly about your day! 😊',
-          fix: 'Please look at the highlighted sentence.',
-          question: 'Does it sound natural, or want one more detail?',
-          koreanHelp: {
-            praiseKo: '오늘 하루에 대해 영어로 분명하게 잘 적었어요!',
-            fixKo: '강조된 문장을 천천히 살펴보세요.',
-            questionKo: '자연스럽게 들리나요, 아니면 짧은 설명을 하나 더해 볼까요?',
-          },
+      return {
+        highlightedSentence: '',
+        timeline,
+        errorCategory: 'none',
+        noErrors: true,
+        praise: 'Nice work writing clearly about your day! 😊',
+        fix: "I did not find a big problem. Let's add one more detail.",
+        question: 'Why did you feel that way?',
+        koreanHelp: {
+          praiseKo: '오늘 하루에 대해 영어로 분명하게 잘 적었어요!',
+          fixKo: '큰 문제는 찾지 못했어요. 내용을 하나 더 보태 볼까요?',
+          questionKo: '왜 그런 기분이 들었는지 조금 더 적어 볼까요?',
         },
-        2: {
-          praise: 'Your grammar here already looks clear!',
-          fix: 'You can add one extra detail to make it richer.',
-          question: 'Who, where, or why did this happen?',
-          koreanHelp: {
-            praiseKo: '이 문장의 문법이 이미 아주 자연스러워요!',
-            fixKo: '문장을 더 풍성하게 하려면 짧은 설명을 하나 더해 볼 수 있어요.',
-            questionKo: '누구와, 어디에서, 또는 왜 그랬는지 덧붙여 볼까요?',
-          },
-        },
-        3: {
-          praise: 'Great job writing a clear English sentence!',
-          fix: 'Your sentence is clear! Try adding one fun detail.',
-          question: 'Can you add when, where, or why in your sentence?',
-          koreanHelp: {
-            praiseKo: '영어로 문장을 정말 깔끔하게 잘 썼어요!',
-            fixKo: '이미 좋은 문장이에요! 재미있는 세부 내용을 하나 더해 보세요.',
-            questionKo: '언제, 어디서, 또는 왜 그랬는지 한 가지를 추가해 볼까요?',
-          },
-          examplePattern: '',
-        },
-      };
-    } else {
-      ladder = {
-        1: {
-          praise: 'Nice work writing clearly about your day! 😊',
-          fix: 'Please look at the highlighted sentence.',
-          question: 'Read it again. Does it sound natural?',
-          koreanHelp: {
-            praiseKo: '오늘 하루에 대해 영어로 분명하게 잘 적었어요!',
-            fixKo: '강조된 문장을 천천히 살펴보세요.',
-            questionKo: '다시 읽어 볼까요? 자연스럽게 들리나요?',
-          },
-        },
-        2: {
-          praise: 'Your ideas are easy to follow.',
-          fix: 'Check each word and any small connecting words here.',
-          question: 'Is a small word missing or hard to read?',
-          koreanHelp: {
-            praiseKo: '글의 흐름이 이해하기 쉬워요.',
-            fixKo: '각 단어의 철자와 작은 연결 단어가 빠지지 않았는지 확인해 보세요.',
-            questionKo: '빠진 작은 단어나 어색한 부분이 있나요?',
-          },
-        },
-        3: {
-          praise: 'Great effort polishing your writing!',
-          fix: 'Read the highlighted sentence out loud slowly.',
-          question: 'Can you polish one word or add one small detail?',
-          koreanHelp: {
-            praiseKo: '글을 다듬으려는 노력이 정말 멋져요!',
-            fixKo: '강조된 문장을 천천히 소리 내어 읽어 보세요.',
-            questionKo: '단어 하나를 다듬거나 짧은 설명을 하나 더해 볼까요?',
-          },
-          examplePattern: '',
-        },
+        examplePattern: '',
+        isUncertain: false,
+        usedFallback: true,
       };
     }
+
+    errorCategory = 'none';
+    const detailExample = getPatternFallbackExample(
+      'missing_small_word',
+      'missing small word',
+      target,
+      timeline
+    );
+    ladder = {
+      1: {
+        praise: 'Nice work writing clearly about your day! 😊',
+        fix: 'Please look at the highlighted sentence.',
+        question: 'Read it again. Does it sound natural?',
+        koreanHelp: {
+          praiseKo: '오늘 하루에 대해 영어로 분명하게 잘 적었어요!',
+          fixKo: '강조된 문장을 천천히 살펴보세요.',
+          questionKo: '다시 읽어 볼까요? 자연스럽게 들리나요?',
+        },
+      },
+      2: {
+        praise: 'Your ideas are easy to follow.',
+        fix: 'Check each word and any small connecting words here.',
+        question: 'Is a small word missing or hard to read?',
+        koreanHelp: {
+          praiseKo: '글의 흐름이 이해하기 쉬워요.',
+          fixKo: '각 단어의 철자와 작은 연결 단어가 빠지지 않았는지 확인해 보세요.',
+          questionKo: '빠진 작은 단어나 어색한 부분이 있나요?',
+        },
+      },
+      3: {
+        praise: 'Great effort polishing your writing!',
+        fix: 'Look at the small word in the example pattern below.',
+        question: 'Can you use the same pattern in your sentence?',
+        koreanHelp: {
+          praiseKo: '글을 다듬으려는 노력이 정말 멋져요!',
+          fixKo: '아래 예시 문장의 작은 단어 쓰임을 살펴보세요.',
+          questionKo: '같은 패턴을 내 문장에 써 볼까요?',
+          exampleKo: detailExample.exampleKo,
+        },
+        examplePattern: detailExample.examplePattern,
+      },
+    };
   }
 
   const active = ladder[hintStep];
@@ -800,6 +966,7 @@ function buildFallbackHint(
     highlightedSentence: target,
     timeline: issueType === 'future_tense' ? 'future' : timeline,
     errorCategory,
+    noErrors: false,
     praise: active.praise,
     fix: active.fix,
     question: active.question,
@@ -835,11 +1002,11 @@ async function generateWithRetry(
     } catch (err) {
       lastError = err;
       const status = (err as { status?: number })?.status;
-      const retryable = status === 503 || status === 429 || status === 500;
+      const retryable = status === 429 || status === 503;
       if (!retryable || attempt === maxAttempts) {
         throw err;
       }
-      await new Promise((resolve) => setTimeout(resolve, 600 * attempt));
+      await new Promise((resolve) => setTimeout(resolve, 400 * attempt));
     }
   }
   throw lastError;
@@ -885,30 +1052,38 @@ app.post('/api/coach/hint', async (req: Request, res: Response) => {
 
   const systemInstruction = `You are "Diary Partner", a kind, accurate English writing coach for Korean Grade 3 middle school students (CEFR A2).
 
-Your task is to analyze the student's diary ONCE, select ONE target sentence with the highest-priority real issue, and build a coherent 3-step Hint Ladder (hint1, hint2, hint3) about THAT SAME sentence and THAT SAME issue.
+Your task is to analyze the student's diary ONCE.
+- If the draft has ANY real error, select ONE target sentence with the highest-priority real issue and build a coherent 3-step Hint Ladder (hint1, hint2, hint3) about THAT SAME sentence and THAT SAME issue.
+- If EVERY sentence in the draft is already grammatically accurate and natural for CEFR A2 (no real errors), "no error" is a valid result! Do NOT invent nitpicks or style errors.
 
-Step 1 — ANALYZE EVERY SENTENCE FIRST before writing any hints:
+Step 1 — ANALYZE EVERY SENTENCE FIRST before writing feedback:
 - Check every sentence in the student's draft and identify ONLY errors that truly exist:
   1. meaning_or_missing_core: Unclear meaning or missing core parts (missing subject, verb, or object, e.g., "I watched with my friend.", "Today busy.").
   2. missing_small_word: Missing articles ("a", "an", "the" as in "Today was busy day."), missing prepositions ("to", "in", "at", "of", "for", "with" as in "I went school."), or missing particles.
   3. grammar: Countable/uncountable errors (e.g., "many homeworks"), word order ("I very like it"), agreement, OR genuine verb tense mismatches ONLY when a verb actually has the wrong tense for its timeframe (treat ${safeDateLabel} as "today": today's completed events use past tense; tomorrow's plans use will / be going to).
   4. word_choice: Wrong word or unnatural collocation.
   5. spelling: Misspelled word or missing punctuation.
-  6. none: Sentence is already grammatically accurate and natural.
+  6. none: Every sentence is already grammatically accurate, spelled right, and natural for CEFR A2.
 
 Step 2 — NEVER INVENT ERRORS:
 - Check whether the verb tense in the chosen sentence is ALREADY correct! For example:
   - "Today was busy day." ALREADY has past tense "was" -> error is missing article "a", NOT tense!
   - "I had many homeworks." ALREADY has past tense "had" -> error is uncountable noun "homeworks", NOT tense!
   - "I went school." ALREADY has past tense "went" -> error is missing preposition "to", NOT tense!
-- If the verb tense is already correct, set verbTenseAlreadyCorrect=true and chosenSentenceHasCorrectVerbTense=true, and NEVER mention tense, past, future, or time in hint1, hint2, or hint3.
-- If EVERY sentence in the draft is already grammatically correct, set chosenCategory="none", praise the student genuinely, and use the 3 hints to invite adding one optional detail (who, where, when, or why) without inventing any error.
+- If the verb tense is already correct, set chosenSentenceHasCorrectVerbTense=true, and NEVER mention tense, past, future, or time errors in hint1, hint2, or hint3.
+- If EVERY sentence in the draft is already correct (like "Today was a busy day. I had a math test, and I studied at the library after school. I felt tired, but I was happy because the test was easy. Tomorrow, I will go to bed early."):
+  - Set chosenCategory="none", chosenSentence="", highlightedSentence="", chosenSentenceHasCorrectVerbTense=true, isUncertain=false.
+  - Fill ONLY hint1 (omit hint2 and hint3):
+    - hint1.praise: 1 specific warm praise mentioning something specific the student actually wrote in this diary (under 15 words).
+    - hint1.fix: "I did not find a big problem. Let's add one more detail."
+    - hint1.question: 1 short, specific question that helps the student add a detail to their diary (e.g., "Why did you feel that way?", "What subject did you study after the test?").
+    - hint1.koreanHelp: Matching Korean translations (praiseKo, fixKo: "큰 문제는 찾지 못했어요. 내용을 하나 더 보태 볼까요?", questionKo).
 
-Step 3 — PRIORITIZE THE MOST IMPORTANT ERROR:
-- Priority: meaning_or_missing_core > missing_small_word > grammar > word_choice > spelling > none.
+Step 3 — WHEN THERE IS A REAL ERROR, PRIORITIZE THE MOST IMPORTANT ONE:
+- Priority: meaning_or_missing_core > missing_small_word > grammar > word_choice > spelling.
 - If previousHighlight is provided and still in the draft, keep focusing on it unless it has no real errors.
 
-Step 4 — BUILD THE 3-STEP HINT LADDER (ALL 3 ABOUT THE SAME SENTENCE & SAME ISSUE):
+Step 4 — BUILD THE 3-STEP HINT LADDER (ONLY WHEN chosenCategory != "none"):
 - hint1 (SHOW THE PLACE ONLY — DO NOT NAME THE PROBLEM TYPE):
   - praise: 1 specific warm praise about what the student wrote (A2 English, under 15 words).
   - fix: Point ONLY to the highlighted sentence without naming the error type (e.g., "Please look at the highlighted sentence.").
@@ -923,18 +1098,17 @@ Step 4 — BUILD THE 3-STEP HINT LADDER (ALL 3 ABOUT THE SAME SENTENCE & SAME IS
   - NEVER show the corrected sentence and NEVER give away the exact missing word (never say "add 'a'" or "add 'to'").
   - koreanHelp: Warm Korean matching hint2 without giving the English answer.
 
-- hint3 (SAME PATTERN, DIFFERENT SENTENCE — NEVER REUSE STUDENT'S SENTENCE):
+- hint3 (SAME PATTERN, DIFFERENT SENTENCE — ALWAYS REQUIRED WHEN chosenCategory != "none"):
   - praise: 1 short encouragement (under 15 words).
-  - fix: Introduce the different-sentence example (e.g., "Look at this: 'Yesterday was a great day.'").
-  - examplePattern: ONE completely different sentence (different topic, different words) that uses the EXACT SAME grammar pattern as the student's error!
+  - fix: Tell the student to try the pattern in the Example Pattern box below (e.g., "Try using the same pattern as the example below.").
+  - examplePattern: REQUIRED — ONE complete, completely different sentence (different topic, different words) that uses the EXACT SAME grammar pattern as the student's error! NEVER leave blank.
     - Example for "Today was busy day." -> "Yesterday was a great day."
     - Example for "I went school." -> "After lunch, he walked to the park."
     - Example for "I had many homeworks." -> "She had a lot of homework yesterday."
     - Example for "I watched with my friend." -> "He watched a funny movie with his sister."
-    - Example for already-correct sentence -> "After school, I ate sweet strawberries with my brother."
   - question: Ask the student to try the same pattern in their own sentence (e.g., "Can you use the same pattern in your sentence?").
   - NEVER reuse the student's sentence or show the student's corrected sentence!
-  - koreanHelp: Warm Korean matching hint3.
+  - koreanHelp: Warm Korean matching hint3, PLUS exampleKo explaining in simple Korean how examplePattern demonstrates the grammar pattern.
 
 Strict global formatting rules:
 - Easy CEFR A2 English, UNDER 15 words per English sentence.
@@ -959,51 +1133,20 @@ ${draft}
       model: 'gemini-4-hydrogen',
       contents: prompt,
       config: {
+        abortSignal: AbortSignal.timeout(25000),
         systemInstruction,
-        thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM },
+        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
         responseMimeType: 'application/json',
         responseSchema: {
           type: Type.OBJECT,
           properties: {
             analysis: {
               type: Type.OBJECT,
-              description: 'Analyze every sentence for real errors BEFORE writing any hints.',
+              description: 'Analyze every sentence mentally, then record the highest-priority real issue.',
               properties: {
-                candidateIssues: {
-                  type: Type.ARRAY,
-                  items: {
-                    type: Type.OBJECT,
-                    properties: {
-                      sentence: { type: Type.STRING },
-                      errorCategory: {
-                        type: Type.STRING,
-                        enum: [
-                          'meaning_or_missing_core',
-                          'missing_small_word',
-                          'grammar',
-                          'word_choice',
-                          'spelling',
-                          'none',
-                        ],
-                      },
-                      specificPattern: {
-                        type: Type.STRING,
-                        description:
-                          'Exact pattern (e.g. missing article before singular noun, missing preposition to, uncountable noun plural, verb tense, spelling, already correct).',
-                      },
-                      verbTenseAlreadyCorrect: { type: Type.BOOLEAN },
-                      evidence: { type: Type.STRING },
-                      priorityRank: { type: Type.INTEGER },
-                    },
-                    required: [
-                      'sentence',
-                      'errorCategory',
-                      'specificPattern',
-                      'verbTenseAlreadyCorrect',
-                      'evidence',
-                      'priorityRank',
-                    ],
-                  },
+                chosenSentence: {
+                  type: Type.STRING,
+                  description: 'Exact sentence from the draft with the highest-priority issue.',
                 },
                 chosenCategory: {
                   type: Type.STRING,
@@ -1016,12 +1159,16 @@ ${draft}
                     'none',
                   ],
                 },
-                chosenSpecificPattern: { type: Type.STRING },
+                chosenSpecificPattern: {
+                  type: Type.STRING,
+                  description:
+                    'Exact pattern (e.g. missing article before singular noun, missing preposition to, uncountable noun plural, verb tense, spelling, already correct).',
+                },
                 chosenSentenceHasCorrectVerbTense: { type: Type.BOOLEAN },
                 chosenEvidence: { type: Type.STRING },
               },
               required: [
-                'candidateIssues',
+                'chosenSentence',
                 'chosenCategory',
                 'chosenSpecificPattern',
                 'chosenSentenceHasCorrectVerbTense',
@@ -1030,7 +1177,8 @@ ${draft}
             },
             highlightedSentence: {
               type: Type.STRING,
-              description: 'Exact substring sentence from the student draft.',
+              description:
+                'Exact substring sentence from the student draft, or empty string "" if chosenCategory is "none".',
             },
             timeline: {
               type: Type.STRING,
@@ -1038,7 +1186,8 @@ ${draft}
             },
             hint1: {
               type: Type.OBJECT,
-              description: 'Hint 1: Show the place only. Do NOT name the error type.',
+              description:
+                'When chosenCategory is "none", put specific Praise, Fix ("I did not find a big problem. Let\'s add one more detail."), and detail Question here. Otherwise Hint 1: Show the place only without naming error type.',
               properties: {
                 praise: { type: Type.STRING },
                 fix: { type: Type.STRING },
@@ -1057,7 +1206,8 @@ ${draft}
             },
             hint2: {
               type: Type.OBJECT,
-              description: 'Hint 2: Name the problem type with a pointing question, NO answer.',
+              description:
+                'Only required when chosenCategory != "none". Hint 2: Name the problem type with a pointing question, NO answer.',
               properties: {
                 praise: { type: Type.STRING },
                 fix: { type: Type.STRING },
@@ -1076,7 +1226,8 @@ ${draft}
             },
             hint3: {
               type: Type.OBJECT,
-              description: 'Hint 3: Same grammar pattern in a completely different sentence.',
+              description:
+                'Only required when chosenCategory != "none". Hint 3: Same grammar pattern in a completely different sentence.',
               properties: {
                 praise: { type: Type.STRING },
                 fix: { type: Type.STRING },
@@ -1088,8 +1239,12 @@ ${draft}
                     praiseKo: { type: Type.STRING },
                     fixKo: { type: Type.STRING },
                     questionKo: { type: Type.STRING },
+                    exampleKo: {
+                      type: Type.STRING,
+                      description: 'Simple Korean explanation of how examplePattern shows the grammar pattern.',
+                    },
                   },
-                  required: ['praiseKo', 'fixKo', 'questionKo'],
+                  required: ['praiseKo', 'fixKo', 'questionKo', 'exampleKo'],
                 },
               },
               required: ['praise', 'fix', 'examplePattern', 'question', 'koreanHelp'],
@@ -1101,8 +1256,6 @@ ${draft}
             'highlightedSentence',
             'timeline',
             'hint1',
-            'hint2',
-            'hint3',
             'isUncertain',
           ],
         },
@@ -1128,6 +1281,53 @@ ${draft}
       isUncertain?: boolean;
     }>(rawText);
 
+    const chosenCategory = parsed.analysis?.chosenCategory ?? 'none';
+    const chosenPattern = parsed.analysis?.chosenSpecificPattern ?? '';
+
+    const safeTimeline: 'past' | 'today' | 'future' =
+      parsed.timeline === 'past' || parsed.timeline === 'future' || parsed.timeline === 'today'
+        ? parsed.timeline
+        : detectTimeline(draft);
+
+    // Valid "no real errors" result: NOT a fallback, no highlight, no hint ladder, no Example Pattern box
+    if (chosenCategory === 'none') {
+      const cleanPraise = sanitizeCoachText(
+        parsed.hint1?.praise?.trim() ||
+          'You wrote clearly about your day and feelings!'
+      );
+      const cleanFix =
+        "I did not find a big problem. Let's add one more detail.";
+      const cleanQuestion = ensureQuestionEndsWithMark(
+        sanitizeCoachText(
+          parsed.hint1?.question?.trim() || 'Why did you feel that way?'
+        )
+      );
+      const limited = limitEmojis(cleanPraise, cleanFix, cleanQuestion);
+
+      res.json({
+        highlightedSentence: '',
+        timeline: safeTimeline,
+        errorCategory: 'none',
+        noErrors: true,
+        praise: limited.praise,
+        fix: limited.fix,
+        question: limited.question,
+        koreanHelp: {
+          praiseKo:
+            parsed.hint1?.koreanHelp?.praiseKo?.trim() ||
+            '오늘 하루와 기분을 영어로 정말 잘 썼어요!',
+          fixKo: '큰 문제는 찾지 못했어요. 내용을 하나 더 보태 볼까요?',
+          questionKo:
+            parsed.hint1?.koreanHelp?.questionKo?.trim() ||
+            '왜 그런 기분이 들었는지 조금 더 적어 볼까요?',
+        },
+        examplePattern: '',
+        isUncertain: false,
+        usedFallback: false,
+      });
+      return;
+    }
+
     const matchedHighlight = findBestSentenceMatch(
       draft,
       previousHighlight && draft.includes(previousHighlight)
@@ -1136,12 +1336,38 @@ ${draft}
     );
 
     const fallback = buildFallbackHint(draft, safeHintStep, matchedHighlight);
-    const chosenCategory = parsed.analysis?.chosenCategory ?? fallback.errorCategory ?? 'none';
-    const chosenPattern = parsed.analysis?.chosenSpecificPattern ?? '';
+    const fallbackLadder = fallback.ladder ?? {
+      1: {
+        praise: fallback.praise,
+        fix: fallback.fix,
+        question: fallback.question,
+        koreanHelp: fallback.koreanHelp,
+      },
+      2: {
+        praise: 'Your ideas are easy to follow.',
+        fix: 'Check each word and any small connecting words here.',
+        question: 'Is a small word missing or hard to read?',
+        koreanHelp: {
+          praiseKo: '글의 흐름이 이해하기 쉬워요.',
+          fixKo: '작은 단어와 철자를 확인해 보세요.',
+          questionKo: '빠진 작은 단어나 어색한 부분이 있나요?',
+        },
+      },
+      3: {
+        praise: 'Great effort polishing your writing!',
+        fix: 'Try using the same pattern as the example below.',
+        question: 'Can you use the same pattern in your sentence?',
+        koreanHelp: {
+          praiseKo: '글을 다듬으려는 노력이 정말 멋져요!',
+          fixKo: '아래 예시 문장의 패턴을 살펴보세요.',
+          questionKo: '같은 패턴을 내 문장에 써 볼까요?',
+          exampleKo: '단수 명사 앞에 작은 단어(a/an)를 넣은 예시예요.',
+        },
+        examplePattern: 'Yesterday was a great day.',
+      },
+    };
 
-    const combinedText = [
-      parsed.hint1?.fix,
-      parsed.hint1?.question,
+    const hint2And3Text = [
       parsed.hint2?.fix,
       parsed.hint2?.question,
       parsed.hint3?.fix,
@@ -1157,17 +1383,15 @@ ${draft}
     const mentionsTenseInappropriately =
       tenseWasVerifiedCorrect &&
       /\b(verb\s+tense|past\s+tense|future\s+tense|present\s+tense)\b/i.test(
-        combinedText
+        hint2And3Text
       );
 
     if (mentionsTenseInappropriately) {
-      res.setHeader('X-Coach-Source', 'fallback');
-      res.setHeader('X-Coach-Fallback-Reason', 'tense-guard');
       res.json(fallback);
       return;
     }
 
-    let step1 = normalizeStep(parsed.hint1, fallback.ladder[1]);
+    let step1 = normalizeStep(parsed.hint1, fallbackLadder[1]);
     if (hint1MentionsProblemType(`${step1.fix} ${step1.question}`)) {
       step1 = {
         ...step1,
@@ -1181,37 +1405,89 @@ ${draft}
       };
     }
 
-    const step2 = normalizeStep(parsed.hint2, fallback.ladder[2]);
-    const step3 = normalizeStep(parsed.hint3, fallback.ladder[3]);
+    const step2 = normalizeStep(parsed.hint2, fallbackLadder[2]);
+    const step3 = normalizeStep(parsed.hint3, fallbackLadder[3]);
 
-    // Ensure Hint 3's examplePattern never reuses or corrects the student's own sentence
-    let safeExample = step3.examplePattern || '';
+    // Ensure Hint 3 ALWAYS has a valid, pattern-matched examplePattern + exampleKo (never empty, never the student's sentence)
+    let safeExample = (parsed.hint3?.examplePattern ?? '').trim();
+    let safeExampleKo = (parsed.hint3?.koreanHelp?.exampleKo ?? '').trim();
+
     if (!safeExample || isSameAsStudentSentence(safeExample, matchedHighlight)) {
-      safeExample = fallback.ladder[3].examplePattern || '';
+      try {
+        const retryExampleRes = await generateWithRetry({
+          model: 'gemini-4-hydrogen',
+          contents: `Student sentence: "${matchedHighlight}"\nError category: ${chosenCategory}\nSpecific pattern: ${chosenPattern || chosenCategory}\nWrite ONE different A2 English example sentence (under 12 words, completely different topic/words, NOT the student's sentence) showing the SAME grammar pattern, plus a short Korean explanation.`,
+          config: {
+            abortSignal: AbortSignal.timeout(12000),
+            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                examplePattern: { type: Type.STRING },
+                exampleKo: { type: Type.STRING },
+              },
+              required: ['examplePattern', 'exampleKo'],
+            },
+          },
+        });
+        const retryParsed = parseModelJson<{
+          examplePattern?: string;
+          exampleKo?: string;
+        }>((retryExampleRes.text ?? '{}').trim());
+        const candidate = (retryParsed.examplePattern ?? '').trim();
+        if (candidate && !isSameAsStudentSentence(candidate, matchedHighlight)) {
+          safeExample = candidate;
+          safeExampleKo = (retryParsed.exampleKo ?? '').trim() || safeExampleKo;
+        }
+      } catch {
+        // Fall through to deterministic pattern-matched example
+      }
     }
+
+    if (!safeExample || isSameAsStudentSentence(safeExample, matchedHighlight)) {
+      const patternFallback = getPatternFallbackExample(
+        chosenCategory,
+        chosenPattern,
+        matchedHighlight,
+        safeTimeline
+      );
+      safeExample = patternFallback.examplePattern;
+      if (!safeExampleKo) {
+        safeExampleKo = patternFallback.exampleKo;
+      }
+    }
+
+    if (!safeExampleKo) {
+      safeExampleKo = getPatternFallbackExample(
+        chosenCategory,
+        chosenPattern,
+        matchedHighlight,
+        safeTimeline
+      ).exampleKo;
+    }
+
     const finalStep3: SingleHintStep = {
       ...step3,
       examplePattern: safeExample,
       fix:
-        safeExample && step3.fix && !isSameAsStudentSentence(step3.fix, matchedHighlight)
+        step3.fix && !isSameAsStudentSentence(step3.fix, matchedHighlight)
           ? step3.fix
-          : safeExample
-          ? `Look at this: "${safeExample}"`
-          : fallback.ladder[3].fix,
+          : 'Try using the same pattern as the example below.',
+      koreanHelp: {
+        ...step3.koreanHelp,
+        exampleKo: safeExampleKo,
+      },
     };
 
     const ladder = { 1: step1, 2: step2, 3: finalStep3 };
     const active = ladder[safeHintStep];
 
-    const safeTimeline: 'past' | 'today' | 'future' =
-      parsed.timeline === 'past' || parsed.timeline === 'future' || parsed.timeline === 'today'
-        ? parsed.timeline
-        : detectTimeline(matchedHighlight);
-
     res.json({
       highlightedSentence: matchedHighlight,
       timeline: safeTimeline,
       errorCategory: chosenCategory,
+      noErrors: false,
       praise: active.praise,
       fix: active.fix,
       question: active.question,
@@ -1224,7 +1500,7 @@ ${draft}
   } catch (err) {
     const errMessage = err instanceof Error ? err.message : String(err);
     const errStatus = (err as { status?: number })?.status;
-    console.error('Gemini hint error, serving prepared fallback hint:', errStatus, errMessage);
+    console.warn('Gemini hint unavailable, serving prepared fallback hint:', errStatus ?? 'network', errMessage);
     res.json(
       buildFallbackHint(
         draft,
@@ -1240,9 +1516,25 @@ function buildFallbackEvaluation(
   rewrittenDraft: string,
   highlightedSentence: string,
   level: 1 | 2 | 3,
-  hintsUsed: number
+  hintsUsed: number,
+  noErrors = false
 ) {
   const changed = rewrittenDraft.trim() !== firstDraft.trim();
+
+  if (noErrors) {
+    return {
+      fixed: true,
+      encouragement: changed
+        ? 'Great job adding a fun detail to your clear diary!'
+        : 'Your diary is already clear and accurate. Well done!',
+      encouragementKo: changed
+        ? '이미 깔끔한 일기에 멋진 내용을 더해 주었어요!'
+        : '일기가 이미 정확하고 자연스러워요. 아주 잘했어요!',
+      nextLevel: Math.min(3, level + 1) as 1 | 2 | 3,
+      usedFallback: true,
+    };
+  }
+
   const stillIdenticalHighlight =
     Boolean(highlightedSentence) && rewrittenDraft.includes(highlightedSentence);
   const fixed = changed && !stillIdenticalHighlight;
@@ -1268,7 +1560,7 @@ function buildFallbackEvaluation(
 }
 
 app.post('/api/coach/evaluate', async (req: Request, res: Response) => {
-  const { firstDraft, rewrittenDraft, highlightedSentence, fixFocus, level, hintsUsed } =
+  const { firstDraft, rewrittenDraft, highlightedSentence, fixFocus, level, hintsUsed, noErrors } =
     req.body ?? {};
 
   if (
@@ -1290,7 +1582,9 @@ app.post('/api/coach/evaluate', async (req: Request, res: Response) => {
   }
 
   const safeLevel: 1 | 2 | 3 = level === 1 || level === 3 ? level : 2;
-  const safeHintsUsed = typeof hintsUsed === 'number' && hintsUsed >= 1 ? Math.min(3, hintsUsed) : 1;
+  const safeHintsUsed =
+    typeof hintsUsed === 'number' && hintsUsed >= 0 ? Math.min(3, hintsUsed) : 1;
+  const isNoErrors = Boolean(noErrors);
 
   if (!ai) {
     res.json(
@@ -1299,7 +1593,8 @@ app.post('/api/coach/evaluate', async (req: Request, res: Response) => {
         rewrittenDraft,
         typeof highlightedSentence === 'string' ? highlightedSentence : '',
         safeLevel,
-        safeHintsUsed
+        safeHintsUsed,
+        isNoErrors
       )
     );
     return;
@@ -1308,11 +1603,15 @@ app.post('/api/coach/evaluate', async (req: Request, res: Response) => {
   try {
     const response = await generateWithRetry({
       model: 'gemini-4-hydrogen',
-      contents: `Original Draft:\n"""\n${firstDraft}\n"""\n\nHighlighted Target Sentence:\n"${highlightedSentence || ''}"\n\nCoach Fix Hint Given:\n"${fixFocus || ''}"\n\nStudent's Rewritten Diary:\n"""\n${rewrittenDraft}\n"""`,
+      contents: `Original Draft:\n"""\n${firstDraft}\n"""\n\nNo Errors Found In Draft: ${isNoErrors}\nHighlighted Target Sentence:\n"${highlightedSentence || ''}"\n\nCoach Fix Hint Given:\n"${fixFocus || ''}"\n\nStudent's Final Diary:\n"""\n${rewrittenDraft}\n"""`,
       config: {
+        abortSignal: AbortSignal.timeout(25000),
         systemInstruction: `You are "Diary Partner", a kind English coach for Korean middle school students (CEFR A2).
-Compare the Original Draft (specifically the Highlighted Target Sentence) with the Student's Rewritten Diary.
-Determine if the student fixed the targeted writing point shown in Coach Fix Hint Given (for example, added a missing preposition/article/object, fixed countable/uncountable noun, fixed word choice or word order, fixed spelling, or fixed verb tense if tense was the target).
+${
+  isNoErrors
+    ? 'The original draft already had NO grammar or spelling errors. The student was invited to optionally add a detail or keep their draft as is. Praise them warmly whether they added a detail or kept their clear draft unchanged. Set fixed=true.'
+    : 'Compare the Original Draft (specifically the Highlighted Target Sentence) with the Student\'s Rewritten Diary. Determine if the student fixed the targeted writing point shown in Coach Fix Hint Given (for example, added a missing preposition/article/object, fixed countable/uncountable noun, fixed word choice or word order, fixed spelling, or fixed verb tense if tense was the target).'
+}
 Keep encouragement under 15 words in easy A2 English, never use "wrong/bad/mistake/score", and do NOT output a full corrected paragraph.`,
         thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
         responseMimeType: 'application/json',
@@ -1321,7 +1620,7 @@ Keep encouragement under 15 words in easy A2 English, never use "wrong/bad/mista
           properties: {
             fixed: {
               type: Type.BOOLEAN,
-              description: 'True if the student meaningfully fixed the targeted issue in their rewrite.',
+              description: 'True if the student meaningfully fixed the targeted issue or wrote an error-free draft.',
             },
             encouragement: {
               type: Type.STRING,
@@ -1343,9 +1642,10 @@ Keep encouragement under 15 words in easy A2 English, never use "wrong/bad/mista
       encouragementKo?: string;
     }>((response.text ?? '{}').trim());
 
-    const fixed = Boolean(parsed.fixed) && rewrittenDraft.trim() !== firstDraft.trim();
+    const changed = rewrittenDraft.trim() !== firstDraft.trim();
+    const fixed = isNoErrors ? true : Boolean(parsed.fixed) && changed;
     let nextLevel: 1 | 2 | 3 = safeLevel;
-    if (fixed && safeHintsUsed === 1) {
+    if (isNoErrors || (fixed && safeHintsUsed === 1)) {
       nextLevel = Math.min(3, safeLevel + 1) as 1 | 2 | 3;
     } else if (!fixed && safeHintsUsed >= 3) {
       nextLevel = Math.max(1, safeLevel - 1) as 1 | 2 | 3;
@@ -1355,27 +1655,34 @@ Keep encouragement under 15 words in easy A2 English, never use "wrong/bad/mista
       fixed,
       encouragement: sanitizeCoachText(
         parsed.encouragement ||
-          (fixed
+          (isNoErrors
+            ? 'Great job writing a clear diary!'
+            : fixed
             ? 'Awesome! You fixed the sentence by yourself.'
             : 'Nice try! Let us keep practicing together.')
       ),
       encouragementKo:
         parsed.encouragementKo ||
-        (fixed
+        (isNoErrors
+          ? '깔끔하고 정확한 일기를 정말 잘 썼어요!'
+          : fixed
           ? '스스로 문장을 아주 잘 고쳤어요!'
           : '좋은 시도였어요! 다음 일기에서도 함께 연습해요.'),
       nextLevel,
       usedFallback: false,
     });
   } catch (err) {
-    console.error('Gemini evaluate error, using fallback:', err);
+    const errMessage = err instanceof Error ? err.message : String(err);
+    const errStatus = (err as { status?: number })?.status;
+    console.warn('Gemini evaluate unavailable, using fallback:', errStatus ?? 'network', errMessage);
     res.json(
       buildFallbackEvaluation(
         firstDraft,
         rewrittenDraft,
         typeof highlightedSentence === 'string' ? highlightedSentence : '',
         safeLevel,
-        safeHintsUsed
+        safeHintsUsed,
+        isNoErrors
       )
     );
   }

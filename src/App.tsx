@@ -99,7 +99,7 @@ function WriaryApp() {
   const [whatIChanged, setWhatIChanged] = useState('');
 
   const [hintData, setHintData] = useState<CoachHintResponse | null>(null);
-  const [hintsUsed, setHintsUsed] = useState<1 | 2 | 3>(1);
+  const [hintsUsed, setHintsUsed] = useState<0 | 1 | 2 | 3>(1);
   const [activeHintView, setActiveHintView] = useState<1 | 2 | 3>(1);
   const [loadingHint, setLoadingHint] = useState(false);
 
@@ -402,63 +402,133 @@ function WriaryApp() {
       }
 
       const received = data as CoachHintResponse;
+      const isNoError = Boolean(
+        received.noErrors || received.errorCategory === 'none'
+      );
       setHintData(received);
-      setHintsUsed(targetHintStep);
-      setActiveHintView(targetHintStep);
+      setHintsUsed(isNoError ? 0 : targetHintStep);
+      setActiveHintView(isNoError ? 1 : targetHintStep);
       setLastHintedDraft(firstDraft);
     } catch {
-      const firstSentence =
-        firstDraft.match(/[^.!?]+[.!?]?/)?.[0]?.trim() || firstDraft.trim();
-      const backupLadder = {
-        1: {
-          praise: 'Great job sharing your day in English!',
-          fix: 'Please look at the highlighted sentence.',
-          question: 'Read it again. Does it sound natural?',
+      const sentences = (firstDraft.match(/[^.!?]+[.!?]?/g) || [firstDraft])
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const firstSentence = sentences[0] || firstDraft.trim();
+      const hasMissingArticle =
+        /\b(?:was|is|had|have|saw|watched)\s+(?:busy|fun|great|good|bad|nice|hard|long|math|english|new|big)\s+(?:day|test|exam|movie|book|game)\b/i.test(
+          firstDraft
+        );
+      const hasMissingPrep =
+        /\b(?:went|go|walked|walk)\s+(?:school|park|library|cafe|store)\b|\b(?:listen|listened)\s+music\b/i.test(
+          firstDraft
+        );
+      const hasUncountable = /\bhomeworks\b/i.test(firstDraft);
+      const allLookClean =
+        !hasMissingArticle &&
+        !hasMissingPrep &&
+        !hasUncountable &&
+        sentences.length > 0 &&
+        sentences.every(
+          (s) =>
+            s.split(/\s+/).length >= 3 &&
+            /\b(was|were|am|is|are|will|had|went|felt|did|studied|played|ate|watched|visited|took|read|wrote|made)\b/i.test(
+              s
+            )
+        );
+
+      if (allLookClean) {
+        setHintData({
+          highlightedSentence: '',
+          timeline: 'past',
+          errorCategory: 'none',
+          noErrors: true,
+          praise: 'Nice work writing clearly about your day! 😊',
+          fix: "I did not find a big problem. Let's add one more detail.",
+          question: 'Why did you feel that way?',
           koreanHelp: {
-            praiseKo: '영어로 오늘 하루를 잘 적어 주었어요!',
-            fixKo: '강조된 문장을 천천히 살펴보세요.',
-            questionKo: '다시 읽어 볼까요? 자연스럽게 들리나요?',
-          },
-        },
-        2: {
-          praise: 'Your ideas are easy to follow.',
-          fix: 'Check each word and any small connecting words here.',
-          question: 'Is a small word missing or hard to read?',
-          koreanHelp: {
-            praiseKo: '글의 흐름이 이해하기 쉬워요.',
-            fixKo: '단어나 작은 연결 단어가 빠지지 않았는지 확인해 보세요.',
-            questionKo: '빠진 작은 단어나 어색한 부분이 있나요?',
-          },
-        },
-        3: {
-          praise: 'Great effort polishing your writing!',
-          fix: 'Read the highlighted sentence out loud slowly.',
-          question: 'Can you polish one word or add one small detail?',
-          koreanHelp: {
-            praiseKo: '글을 다듬으려는 노력이 정말 멋져요!',
-            fixKo: '강조된 문장을 천천히 소리 내어 읽어 보세요.',
-            questionKo: '단어 하나를 다듬거나 짧은 설명을 하나 더해 볼까요?',
+            praiseKo: '오늘 하루에 대해 영어로 분명하게 잘 적었어요!',
+            fixKo: '큰 문제는 찾지 못했어요. 내용을 하나 더 보태 볼까요?',
+            questionKo: '왜 그런 기분이 들었는지 조금 더 적어 볼까요?',
           },
           examplePattern: '',
-        },
-      };
-      const activeBackup = backupLadder[targetHintStep];
-      setHintData({
-        highlightedSentence: firstSentence,
-        timeline: 'past',
-        errorCategory: 'none',
-        praise: activeBackup.praise,
-        fix: activeBackup.fix,
-        question: activeBackup.question,
-        koreanHelp: activeBackup.koreanHelp,
-        examplePattern: '',
-        ladder: backupLadder,
-        isUncertain: true,
-        usedFallback: true,
-      });
-      setHintsUsed(targetHintStep);
-      setActiveHintView(targetHintStep);
-      setLastHintedDraft(firstDraft);
+          isUncertain: false,
+          usedFallback: true,
+        });
+        setHintsUsed(0);
+        setActiveHintView(1);
+        setLastHintedDraft(firstDraft);
+      } else {
+        const fallbackExample = hasMissingPrep
+          ? /listen/i.test(firstSentence)
+            ? 'She listened to a happy song.'
+            : 'After lunch, he walked to the park.'
+          : hasUncountable
+          ? 'She had a lot of homework yesterday.'
+          : 'Yesterday was a great day.';
+
+        const fallbackExampleKo = hasMissingPrep
+          ? '동작 뒤에 알맞은 전치사(작은 연결 단어)를 넣은 예시예요.'
+          : hasUncountable
+          ? '‘homework’처럼 셀 수 없는 명사는 -s 없이 쓰는 예시예요.'
+          : '‘a great day’처럼 단수 명사 앞에 작은 단어(관사)를 넣은 예시예요.';
+
+        const backupLadder = {
+          1: {
+            praise: 'Great job sharing your day in English!',
+            fix: 'Please look at the highlighted sentence.',
+            question: 'Read it again. Does it sound natural?',
+            koreanHelp: {
+              praiseKo: '영어로 오늘 하루를 잘 적어 주었어요!',
+              fixKo: '강조된 문장을 천천히 살펴보세요.',
+              questionKo: '다시 읽어 볼까요? 자연스럽게 들리나요?',
+            },
+          },
+          2: {
+            praise: 'Your ideas are easy to follow.',
+            fix: hasMissingPrep
+              ? 'I think a small connecting word may be missing.'
+              : hasUncountable
+              ? 'Check how we count that noun in English.'
+              : 'I think a small word may be missing here.',
+            question: 'Which small word or ending can fit there?',
+            koreanHelp: {
+              praiseKo: '글의 흐름이 이해하기 쉬워요.',
+              fixKo: '작은 단어나 연결 단어가 빠지지 않았는지 확인해 보세요.',
+              questionKo: '그 자리에 어떤 작은 단어나 표현이 들어가면 좋을까요?',
+            },
+          },
+          3: {
+            praise: 'Great effort polishing your writing!',
+            fix: 'Try using the same pattern as the example below.',
+            question: 'Can you use the same pattern in your sentence?',
+            koreanHelp: {
+              praiseKo: '글을 다듬으려는 노력이 정말 멋져요!',
+              fixKo: '아래 예시 문장의 패턴을 내 문장에 써 보세요.',
+              questionKo: '같은 패턴을 내 문장에 써 볼까요?',
+              exampleKo: fallbackExampleKo,
+            },
+            examplePattern: fallbackExample,
+          },
+        };
+        const activeBackup = backupLadder[targetHintStep];
+        setHintData({
+          highlightedSentence: firstSentence,
+          timeline: 'past',
+          errorCategory: 'missing_small_word',
+          noErrors: false,
+          praise: activeBackup.praise,
+          fix: activeBackup.fix,
+          question: activeBackup.question,
+          koreanHelp: activeBackup.koreanHelp,
+          examplePattern: fallbackExample,
+          ladder: backupLadder,
+          isUncertain: true,
+          usedFallback: true,
+        });
+        setHintsUsed(targetHintStep);
+        setActiveHintView(targetHintStep);
+        setLastHintedDraft(firstDraft);
+      }
     } finally {
       setLoadingHint(false);
     }
@@ -468,6 +538,10 @@ function WriaryApp() {
     if (checkPrivacy(rewrittenDraft).hasPrivateInfo) {
       return;
     }
+
+    const isNoErrors = Boolean(
+      hintData?.noErrors || hintData?.errorCategory === 'none'
+    );
 
     setLoadingEval(true);
     try {
@@ -481,6 +555,7 @@ function WriaryApp() {
           fixFocus: hintData?.fix || '',
           level,
           hintsUsed,
+          noErrors: isNoErrors,
         }),
       });
       const data = await res.json();
@@ -490,23 +565,37 @@ function WriaryApp() {
       setEvalData(data as EvaluateRewriteResponse);
     } catch {
       const changed = rewrittenDraft.trim() !== firstDraft.trim();
-      const nextLv: ScaffoldingLevel =
-        changed && hintsUsed === 1
-          ? (Math.min(3, level + 1) as ScaffoldingLevel)
-          : !changed && hintsUsed >= 3
-          ? (Math.max(1, level - 1) as ScaffoldingLevel)
-          : level;
-      setEvalData({
-        fixed: changed,
-        encouragement: changed
-          ? 'Great job revising your diary!'
-          : 'Good effort! Keep practicing each step.',
-        encouragementKo: changed
-          ? '일기를 스스로 멋지게 고쳐 썼어요!'
-          : '좋은 시도였어요! 다음 일기에서도 함께 연습해요.',
-        nextLevel: nextLv,
-        usedFallback: true,
-      });
+      if (isNoErrors) {
+        setEvalData({
+          fixed: true,
+          encouragement: changed
+            ? 'Great job adding a fun detail to your clear diary!'
+            : 'Your diary is already clear and accurate. Well done!',
+          encouragementKo: changed
+            ? '이미 깔끔한 일기에 멋진 내용을 더해 주었어요!'
+            : '일기가 이미 정확하고 자연스러워요. 아주 잘했어요!',
+          nextLevel: Math.min(3, level + 1) as ScaffoldingLevel,
+          usedFallback: true,
+        });
+      } else {
+        const nextLv: ScaffoldingLevel =
+          changed && hintsUsed === 1
+            ? (Math.min(3, level + 1) as ScaffoldingLevel)
+            : !changed && hintsUsed >= 3
+            ? (Math.max(1, level - 1) as ScaffoldingLevel)
+            : level;
+        setEvalData({
+          fixed: changed,
+          encouragement: changed
+            ? 'Great job revising your diary!'
+            : 'Good effort! Keep practicing each step.',
+          encouragementKo: changed
+            ? '일기를 스스로 멋지게 고쳐 썼어요!'
+            : '좋은 시도였어요! 다음 일기에서도 함께 연습해요.',
+          nextLevel: nextLv,
+          usedFallback: true,
+        });
+      }
     } finally {
       setLoadingEval(false);
       setStep(5);
@@ -523,6 +612,13 @@ function WriaryApp() {
 
     if (step === 2) {
       if (checkPrivacy(firstDraft).hasPrivateInfo) return;
+      if (
+        lastHintedDraft &&
+        lastHintedDraft !== firstDraft &&
+        rewrittenDraft === lastHintedDraft
+      ) {
+        setRewrittenDraft(firstDraft);
+      }
       setStep(3);
       setMaxReachedStep((prev) => (prev < 3 ? 3 : prev));
       if (!hintData || lastHintedDraft !== firstDraft) {
@@ -557,13 +653,19 @@ function WriaryApp() {
     const nextHint = Math.min(3, hintsUsed + 1) as 1 | 2 | 3;
     if (hintData?.ladder?.[nextHint]) {
       const nextStepData = hintData.ladder[nextHint];
+      const step3Example =
+        (
+          hintData.ladder[3]?.examplePattern ||
+          hintData.examplePattern ||
+          'Yesterday was a great day.'
+        ).trim();
       setHintData({
         ...hintData,
         praise: nextStepData.praise,
         fix: nextStepData.fix,
         question: nextStepData.question,
         koreanHelp: nextStepData.koreanHelp,
-        examplePattern: hintData.ladder[3]?.examplePattern || '',
+        examplePattern: step3Example,
       });
       setHintsUsed(nextHint);
       setActiveHintView(nextHint);

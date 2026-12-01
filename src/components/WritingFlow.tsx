@@ -65,7 +65,7 @@ interface WritingFlowProps {
   whatIChanged: string;
   onWhatIChangedChange: (val: string) => void;
   hintData: CoachHintResponse | null;
-  hintsUsed: 1 | 2 | 3;
+  hintsUsed: 0 | 1 | 2 | 3;
   activeHintView: 1 | 2 | 3;
   onSelectHintView: (viewStep: 1 | 2 | 3) => void;
   loadingHint: boolean;
@@ -860,21 +860,30 @@ export function WritingFlow({
               </div>
             ) : hintData ? (
               (() => {
-                const currentHint = hintData.ladder?.[activeHintView] ?? {
-                  praise: hintData.praise,
-                  fix: hintData.fix,
-                  question: hintData.question,
-                  koreanHelp: hintData.koreanHelp,
-                  examplePattern: hintData.examplePattern,
-                };
+                const isNoError = Boolean(
+                  hintData.noErrors || hintData.errorCategory === 'none'
+                );
+                const currentHint =
+                  (!isNoError && hintData.ladder?.[activeHintView]) || {
+                    praise: hintData.praise,
+                    fix: hintData.fix,
+                    question: hintData.question,
+                    koreanHelp: hintData.koreanHelp,
+                    examplePattern: hintData.examplePattern,
+                  };
+                const rawExample = (
+                  hintData.ladder?.[3]?.examplePattern ||
+                  currentHint.examplePattern ||
+                  hintData.examplePattern ||
+                  ''
+                ).trim();
                 const currentExample =
-                  activeHintView === 3
-                    ? (
-                        currentHint.examplePattern ??
-                        hintData.examplePattern ??
-                        ''
-                      ).trim()
-                    : '';
+                  rawExample || 'Yesterday was a great day.';
+                const currentExampleKo = (
+                  hintData.ladder?.[3]?.koreanHelp?.exampleKo ||
+                  currentHint.koreanHelp.exampleKo ||
+                  '이 예시 문장의 문법 패턴을 내 문장에 자연스럽게 적용해 보세요.'
+                ).trim();
 
                 return (
                   <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -884,13 +893,21 @@ export function WritingFlow({
                         <h2 className="font-display text-[1.25rem] font-bold text-[#1F2937]">
                           Your Draft
                         </h2>
-                        <span className="text-[1rem] text-[#B45309] font-bold">
-                          Focus here
-                        </span>
+                        {isNoError ? (
+                          <span className="text-[1rem] text-[#135D47] font-bold">
+                            Looks great!
+                          </span>
+                        ) : (
+                          <span className="text-[1rem] text-[#B45309] font-bold">
+                            Focus here
+                          </span>
+                        )}
                       </div>
                       <HighlightedDraft
                         draft={firstDraft}
-                        highlightedSentence={hintData.highlightedSentence}
+                        highlightedSentence={
+                          isNoError ? '' : hintData.highlightedSentence
+                        }
                       />
 
                       {/* Level-gated Timeline Guide */}
@@ -905,7 +922,7 @@ export function WritingFlow({
                             Diary Partner
                           </h2>
                           <p className="text-[1rem] text-[#4B5563] tabular-nums">
-                            Hint {activeHintView} of 3
+                            {isNoError ? 'All clear' : `Hint ${activeHintView} of 3`}
                             {hintData.usedFallback ? ' · Prepared coach hint' : ''}
                           </p>
                         </div>
@@ -924,8 +941,8 @@ export function WritingFlow({
                         </button>
                       </div>
 
-                      {/* Unlocked Hint Switcher (only shows hints already opened) */}
-                      {hintsUsed > 1 && (
+                      {/* Unlocked Hint Switcher (only shows hints already opened when there is an error) */}
+                      {!isNoError && hintsUsed > 1 && (
                         <div
                           role="group"
                           aria-label="Opened hints"
@@ -981,18 +998,6 @@ export function WritingFlow({
                           )}
                         </div>
 
-                        {/* Hint 3: Same-pattern different-sentence example (only when available) */}
-                        {activeHintView === 3 && currentExample && (
-                          <div className="bg-[#F9FAFB] border border-[#D1D5DB] rounded-2xl p-4 space-y-1.5">
-                            <div className="text-[1rem] font-bold text-[#374151]">
-                              Example Pattern (Different Sentence)
-                            </div>
-                            <p className="text-[1.125rem] text-[#1F2937] italic leading-[1.6]">
-                              &ldquo;{currentExample}&rdquo;
-                            </p>
-                          </div>
-                        )}
-
                         <div className="bg-[#F3F0FF] border border-[#C4B5FD] rounded-2xl p-4 space-y-1.5">
                           <div className="text-[1rem] font-extrabold text-[#4C30C9]">
                             Question
@@ -1007,7 +1012,24 @@ export function WritingFlow({
                           )}
                         </div>
 
-                        {hintData.isUncertain && activeHintView >= 2 && (
+                        {/* Hint 3: Same-pattern different-sentence example (never shown for error-free drafts) */}
+                        {!isNoError && activeHintView === 3 && (
+                          <div className="bg-[#FFFBEB] border-2 border-[#F59E0B] rounded-2xl p-4 space-y-2">
+                            <div className="text-[1rem] font-extrabold text-[#92400E]">
+                              Example Pattern
+                            </div>
+                            <p className="text-[1.125rem] text-[#1F2937] font-semibold leading-[1.6]">
+                              &ldquo;{currentExample}&rdquo;
+                            </p>
+                            {showKoreanHelp && (
+                              <p className="text-[1rem] text-[#78350F] pt-2 border-t border-[#FCD34D] leading-[1.6]">
+                                {currentExampleKo}
+                              </p>
+                            )}
+                          </div>
+                        )}
+
+                        {!isNoError && hintData.isUncertain && activeHintView >= 2 && (
                           <p className="text-[1rem] text-[#374151] bg-[#F9FAFB] border border-[#E5E7EB] rounded-xl px-4 py-3 leading-[1.6]">
                             Tip: If you are unsure about a word, check your English
                             dictionary or textbook.
@@ -1017,7 +1039,11 @@ export function WritingFlow({
 
                       {/* Hint Ladder Progression + Disclaimer */}
                       <div className="pt-3 flex flex-wrap items-center justify-between gap-3 border-t border-[#F3F4F6]">
-                        {hintsUsed < 3 ? (
+                        {isNoError ? (
+                          <span className="text-[1rem] text-[#374151] font-medium">
+                            Tap Next to add a detail or keep your draft as it is.
+                          </span>
+                        ) : hintsUsed < 3 ? (
                           <button
                             type="button"
                             onClick={onRequestMoreHint}
@@ -1048,7 +1074,11 @@ export function WritingFlow({
         )}
 
         {/* STEP 4: REWRITE */}
-        {step === 4 && (
+        {step === 4 && (() => {
+          const isNoError = Boolean(
+            hintData?.noErrors || hintData?.errorCategory === 'none'
+          );
+          return (
           <section className="space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="space-y-1">
@@ -1056,8 +1086,9 @@ export function WritingFlow({
                   Step 4 · Rewrite Yourself
                 </h1>
                 <p className="text-[1.125rem] text-[#374151] leading-[1.6]">
-                  Fix the highlighted part in your own words. You can go Back for
-                  another hint if needed.
+                  {isNoError
+                    ? 'You can add one more detail or keep your draft as it is.'
+                    : 'Fix the highlighted part in your own words. You can go Back for another hint if needed.'}
                 </p>
               </div>
               <span className="text-[0.875rem] font-medium text-[#4B5563]">
@@ -1076,14 +1107,16 @@ export function WritingFlow({
             )}
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-              {/* Highlighted Reference Stays Visible */}
+              {/* Highlighted Reference Stays Visible (no highlight if error-free) */}
               <div className="lg:col-span-5 bg-white border border-[#E5E7EB] rounded-[20px] p-6 diary-card-shadow space-y-4">
                 <h2 className="font-display text-[1.25rem] font-bold text-[#1F2937]">
-                  Highlight Reference
+                  {isNoError ? 'Your Draft' : 'Highlight Reference'}
                 </h2>
                 <HighlightedDraft
                   draft={firstDraft}
-                  highlightedSentence={hintData?.highlightedSentence || ''}
+                  highlightedSentence={
+                    isNoError ? '' : hintData?.highlightedSentence || ''
+                  }
                 />
                 {hintData && (
                   <div className="bg-[#F3F0FF] border border-[#C4B5FD] rounded-2xl p-4 space-y-1">
@@ -1128,7 +1161,8 @@ export function WritingFlow({
               </div>
             </div>
           </section>
-        )}
+          );
+        })()}
 
         {/* STEP 5: FINISH */}
         {step === 5 && (
@@ -1207,7 +1241,11 @@ export function WritingFlow({
                   maxLength={FIELD_LIMITS.whatIChangedMax}
                   value={whatIChanged}
                   onChange={(e) => onWhatIChangedChange(e.target.value)}
-                  placeholder='e.g., I changed "is" to "was" because the test was in the past.'
+                  placeholder={
+                    hintData?.noErrors || hintData?.errorCategory === 'none'
+                      ? 'e.g., My draft had no big problems, or I added one more detail.'
+                      : 'e.g., I changed "is" to "was" because the test was in the past.'
+                  }
                   className="w-full p-4 bg-[#FFFDF9] border border-[#D1D5DB] rounded-2xl text-[1.125rem] text-[#1F2937] leading-[1.6] placeholder:text-[#6B7280] focus:bg-white focus:outline-none focus:border-[#5B3EE0]"
                 />
               </div>
@@ -1218,8 +1256,10 @@ export function WritingFlow({
                     AI helped me with
                   </div>
                   <p className="text-[1.125rem] font-bold text-[#1F2937] tabular-nums">
-                    Level {level} · {hintsUsed}{' '}
-                    {hintsUsed === 1 ? 'hint' : 'hints'} used
+                    Level {level} ·{' '}
+                    {hintData?.noErrors || hintData?.errorCategory === 'none'
+                      ? 'No errors found (0 hints)'
+                      : `${hintsUsed} ${hintsUsed === 1 ? 'hint' : 'hints'} used`}
                   </p>
                 </div>
 

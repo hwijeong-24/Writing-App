@@ -29,6 +29,7 @@ export interface KoreanHelp {
   praiseKo: string;
   fixKo: string;
   questionKo: string;
+  exampleKo?: string;
 }
 
 export type HintErrorCategory =
@@ -51,6 +52,7 @@ export interface CoachHintResponse {
   highlightedSentence: string;
   timeline: TimelineCategory;
   errorCategory?: HintErrorCategory;
+  noErrors?: boolean;
   praise: string;
   fix: string;
   question: string;
