@@ -258,22 +258,17 @@ export function StartScreen({
                         type="button"
                         aria-pressed={isSelected}
                         onClick={() => onSelectLevel(opt.level)}
-                        className={`w-full min-h-[64px] text-left p-4 rounded-2xl border-2 cursor-pointer flex items-start justify-between gap-3 ${
+                        className={`w-full min-h-[64px] text-left p-4 rounded-2xl border-2 cursor-pointer flex items-center justify-between gap-3 ${
                           isSelected
                             ? 'bg-[#F3F0FF] border-[#5B3EE0]'
                             : 'bg-white border-[#E5E7EB] hover:border-[#C4B5FD]'
                         }`}
                       >
-                        <div className="space-y-1">
-                          <div className="text-[1.125rem] font-bold text-[#1F2937]">
-                            {opt.title} · {opt.subtitle.split(' · ')[1]}
-                          </div>
-                          <div className="text-[1.125rem] text-[#374151] leading-[1.5]">
-                            {opt.subtitle.split(' · ')[0]} — {opt.description}
-                          </div>
+                        <div className="text-[1.125rem] font-bold text-[#1F2937]">
+                          {opt.title} · {opt.subtitle.split(' · ')[1]}
                         </div>
                         <span
-                          className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 mt-1 border-2 ${
+                          className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 border-2 ${
                             isSelected
                               ? 'bg-[#5B3EE0] border-[#5B3EE0] text-white'
                               : 'bg-white border-[#D1D5DB] text-transparent'
