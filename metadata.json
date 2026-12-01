@@ -1,0 +1,8 @@
+{
+  "name": "Wriary",
+  "description": "Wriary guides middle school students through five English diary writing steps with focused AI coach hints and student-led rewriting.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

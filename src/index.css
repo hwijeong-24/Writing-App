@@ -1,0 +1,79 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Nunito", "Noto Sans KR", system-ui, sans-serif;
+  --font-sans: "Nunito", "Noto Sans KR", system-ui, sans-serif;
+}
+
+@layer base {
+  html {
+    font-size: 16px;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: #fffdf9;
+    color: #1f2937;
+    line-height: 1.6;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.diary-card-shadow {
+  box-shadow: 0 8px 24px -6px rgba(31, 41, 55, 0.07), 0 2px 6px -1px rgba(31, 41, 55, 0.04);
+}
+
+.diary-lined-paper {
+  background-color: #fffef9;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent calc(2rem - 1px),
+    #e5e7eb calc(2rem - 1px),
+    #e5e7eb 2rem
+  );
+  background-position: 0 0.75rem;
+  line-height: 2rem;
+  padding-top: 0.75rem;
+  padding-bottom: 0.75rem;
+}
+
+.diary-cover-texture {
+  background-color: #ebe6fa;
+  background-image:
+    repeating-linear-gradient(
+      90deg,
+      rgba(91, 62, 224, 0.03) 0px,
+      rgba(91, 62, 224, 0.03) 1px,
+      transparent 1px,
+      transparent 6px
+    ),
+    repeating-linear-gradient(
+      0deg,
+      rgba(31, 41, 55, 0.025) 0px,
+      rgba(31, 41, 55, 0.025) 1px,
+      transparent 1px,
+      transparent 6px
+    );
+}
+
+.diary-tape {
+  background: rgba(254, 243, 199, 0.85);
+  border: 1px solid rgba(217, 119, 6, 0.25);
+  box-shadow: 0 1px 2px rgba(31, 41, 55, 0.08);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
