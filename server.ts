@@ -158,6 +158,59 @@ interface HintPayload {
   usedFallback?: boolean;
 }
 
+type FallbackIssueType =
+  | 'missing_object'
+  | 'missing_particle'
+  | 'missing_verb'
+  | 'past_tense'
+  | 'future_tense'
+  | 'general';
+
+function analyzeSentenceForFallback(s: string): FallbackIssueType | null {
+  if (/\b(watched|played|ate|read|bought|visited|saw|made)\s+(with|at|in|on|to|because|and)\b/i.test(s)) {
+    return 'missing_object';
+  }
+  if (
+    /\b(?:went|go)\s+(?:school|park|library|cafe|hospital|store|church|bed|work)\b/i.test(s) ||
+    /\b(?:listen|listened)\s+(?:music|songs?|radio|my|the|a)\b/i.test(s) ||
+    /\b(?:talk|talked)\s+(?:my|the|her|his|a)\s+(?:friend|friends|mom|dad|teacher|sister|brother)\b/i.test(s) ||
+    /\b(?:wait|waited)\s+(?:my|the|a)\s+(?:friend|bus|train|teacher)\b/i.test(s) ||
+    /\b(?:arrived|arrive)\s+(?:school|the\s+park|the\s+station|korea|seoul)\b/i.test(s) ||
+    /\b(?:a\s+)?lot\s+(?:homework|fun|friends|time|people|books|things)\b/i.test(s)
+  ) {
+    return 'missing_particle';
+  }
+  if (
+    /\b(?:had|have|saw|see|watched|watch|bought|buy|ate|eat|made|make)\s+(?:(?:math|english|science|big|fun|good|new|small)\s+)?(?:test|exam|movie|book|game|apple|sandwich|present|gift|mistake)\b/i.test(s)
+  ) {
+    return 'missing_particle';
+  }
+  if (
+    /^\s*(?:i|it|today)\s+(?:happy|tired|sad|excited|busy|fun|good|great|hard|hungry|sleepy|angry|proud|bored|interesting)\b/i.test(s)
+  ) {
+    return 'missing_verb';
+  }
+  if (
+    /\btomorrow\b/i.test(s) &&
+    !/\b(will|'ll|going\s+to|gonna)\b/i.test(s)
+  ) {
+    return 'future_tense';
+  }
+  // Flag past tense ONLY when there is a real bare present/copula verb not preceded by to/will/did/didn't/can/could
+  const hasPastTimeWord = /\b(yesterday|last\s+night|this\s+morning|after\s+school|earlier|ago)\b/i.test(s);
+  const strippedInfinitives = s
+    .replace(/\b(?:to|will|did\s+not|didn't|did|can|could|would|should)\s+[a-z]+\b/gi, '')
+    .replace(/\bgoing\s+to\s+[a-z]+\b/gi, '');
+  if (
+    hasPastTimeWord &&
+    !/\b(tomorrow|will|going\s+to)\b/i.test(s) &&
+    /\b(is|are|am|go|eat|see|feel|play|study|watch|visit|have|make|buy|meet)\b/i.test(strippedInfinitives)
+  ) {
+    return 'past_tense';
+  }
+  return null;
+}
+
 function buildFallbackHint(
   draft: string,
   hintStep: 1 | 2 | 3,
@@ -165,23 +218,18 @@ function buildFallbackHint(
 ): HintPayload {
   const sentences = splitSentences(draft);
   let target = previousHighlight && draft.includes(previousHighlight) ? previousHighlight : '';
-  let issueType: 'missing_object' | 'past_tense' | 'future' | 'general' = 'general';
+  let issueType: FallbackIssueType = 'general';
 
-  for (const s of sentences) {
-    if (/\b(watched|played|ate|read|bought|visited|saw|made)\s+(with|at|in|on|to)\b/i.test(s)) {
-      target = target || s;
-      issueType = 'missing_object';
-      break;
-    }
-    if (/\b(because|and|today|after school)\b.*\b(is|are|am|feel|go|have)\b/i.test(s) && !/\b(tomorrow|will|going to)\b/i.test(s)) {
-      target = target || s;
-      issueType = 'past_tense';
-      break;
-    }
-    if (/\btomorrow\b/i.test(s) && !/\b(will|going to)\b/i.test(s)) {
-      target = target || s;
-      issueType = 'future';
-      break;
+  if (target) {
+    issueType = analyzeSentenceForFallback(target) ?? 'general';
+  } else {
+    for (const s of sentences) {
+      const detected = analyzeSentenceForFallback(s);
+      if (detected) {
+        target = s;
+        issueType = detected;
+        break;
+      }
     }
   }
 
@@ -195,13 +243,13 @@ function buildFallbackHint(
     if (hintStep === 1) {
       return {
         highlightedSentence: target,
-        timeline: 'past',
+        timeline,
         praise: 'Great start sharing your day clearly! 😊',
-        fix: 'Look closely at the highlighted sentence.',
-        question: 'What did you do or watch there?',
+        fix: 'Look closely at what comes after the action verb.',
+        question: 'What did you do, watch, or eat there?',
         koreanHelp: {
           praiseKo: '오늘 하루를 분명하게 잘 시작했어요.',
-          fixKo: '강조된 문장을 자세히 살펴보세요.',
+          fixKo: '행동 동사 바로 뒤에 오는 말을 살펴보세요.',
           questionKo: '무엇을 했는지 또는 보았는지 단어를 넣어 볼까요?',
         },
         examplePattern: 'Yesterday, I watched a fun movie with my sister.',
@@ -212,9 +260,9 @@ function buildFallbackHint(
     if (hintStep === 2) {
       return {
         highlightedSentence: target,
-        timeline: 'past',
+        timeline,
         praise: 'Your story ideas are clear and friendly.',
-        fix: 'A word after the action verb is missing.',
+        fix: 'A noun after the action verb is missing.',
         question: 'Can you add a noun right after the action?',
         koreanHelp: {
           praiseKo: '글의 내용이 자연스럽고 친근해요.',
@@ -228,9 +276,9 @@ function buildFallbackHint(
     }
     return {
       highlightedSentence: target,
-      timeline: 'past',
+      timeline,
       praise: 'You kept trying and that helps you grow!',
-      fix: 'Add the missing object after the verb.',
+      fix: 'Add the missing object right after the verb.',
       question: 'How does this pattern fit your sentence?',
       koreanHelp: {
         praiseKo: '계속 고쳐 보려는 모습이 정말 좋아요.',
@@ -243,6 +291,79 @@ function buildFallbackHint(
     };
   }
 
+  if (issueType === 'missing_particle') {
+    if (hintStep === 1) {
+      return {
+        highlightedSentence: target,
+        timeline,
+        praise: 'Your verb and ideas are very clear! 😊',
+        fix: 'One small connecting word seems missing here.',
+        question: 'Can a small word like "to", "a", or "of" fit?',
+        koreanHelp: {
+          praiseKo: '동사와 문장의 뜻이 아주 분명해요.',
+          fixKo: '이 문장에 작은 연결 단어(전치사나 관사)가 하나 빠져 있어요.',
+          questionKo: '어디에 "to", "a", "of" 같은 작은 단어가 필요할까요?',
+        },
+        examplePattern: 'After school, I went to the library with a friend.',
+        isUncertain: false,
+        usedFallback: true,
+      };
+    }
+    if (hintStep === 2) {
+      return {
+        highlightedSentence: target,
+        timeline,
+        praise: 'Nice work sharing what happened!',
+        fix: 'Check the space right before the place or noun.',
+        question: 'Which preposition or article belongs before that noun?',
+        koreanHelp: {
+          praiseKo: '일어난 일을 자연스럽게 잘 썼어요.',
+          fixKo: '장소나 명사 바로 앞부분을 확인해 보세요.',
+          questionKo: '그 명사 앞에 어떤 전치사(to/at/of)나 관사(a/the)가 필요할까요?',
+        },
+        examplePattern: 'After school, I went to the library with a friend.',
+        isUncertain: false,
+        usedFallback: true,
+      };
+    }
+    return {
+      highlightedSentence: target,
+      timeline,
+      praise: 'Great effort polishing your sentence!',
+      fix: 'Add the missing small word before the noun.',
+      question: 'Can you add a connecting word like this example?',
+      koreanHelp: {
+        praiseKo: '문장을 다듬으려는 노력이 멋져요.',
+        fixKo: '명사 앞에 빠진 작은 단어를 넣어 보세요.',
+        questionKo: '아래 예시 문장처럼 작은 연결 단어를 넣어 볼까요?',
+      },
+      examplePattern: 'After school, I went to the library with a friend.',
+      isUncertain: false,
+      usedFallback: true,
+    };
+  }
+
+  if (issueType === 'missing_verb') {
+    return {
+      highlightedSentence: target,
+      timeline,
+      praise: 'You picked great words to describe your day! 😊',
+      fix:
+        hintStep === 1
+          ? 'This sentence needs a verb after the subject.'
+          : 'Add a verb like "was" or "felt" after the subject.',
+      question: 'Which verb connects the subject and feeling?',
+      koreanHelp: {
+        praiseKo: '하루를 표현하는 단어를 정말 잘 골랐어요.',
+        fixKo: '주어 뒤에 문장을 이어 주는 동사(was, felt 등)가 필요해요.',
+        questionKo: '주어와 기분을 이어 줄 동사를 하나 넣어 볼까요?',
+      },
+      examplePattern: 'Today was busy, and I felt tired at night.',
+      isUncertain: false,
+      usedFallback: true,
+    };
+  }
+
   if (issueType === 'past_tense') {
     if (hintStep === 1) {
       return {
@@ -250,7 +371,7 @@ function buildFallbackHint(
         timeline: 'past',
         praise: 'You connected your ideas nicely in this diary! ✨',
         fix: 'Check the time word in the highlighted sentence.',
-        question: 'Did this happen today in the past?',
+        question: 'Did this happen already in the past?',
         koreanHelp: {
           praiseKo: '문장의 생각을 자연스럽게 잘 연결했어요.',
           fixKo: '강조된 문장의 시제(시간 표현)를 확인해 보세요.',
@@ -295,22 +416,43 @@ function buildFallbackHint(
     };
   }
 
+  if (issueType === 'future_tense') {
+    return {
+      highlightedSentence: target,
+      timeline: 'future',
+      praise: 'It is great that you wrote about tomorrow! 😊',
+      fix:
+        hintStep === 1
+          ? 'Check how you show a future plan here.'
+          : 'Use "will" or "be going to" for tomorrow.',
+      question: 'Which future word fits before the main verb?',
+      koreanHelp: {
+        praiseKo: '내일 계획까지 적어 주어서 정말 좋아요.',
+        fixKo: '내일 계획을 나타낼 때 쓰는 미래 표현을 확인해 보세요.',
+        questionKo: '동사 앞에 "will"이나 "be going to"를 넣어 볼까요?',
+      },
+      examplePattern: 'Tomorrow, I am going to read an English book.',
+      isUncertain: false,
+      usedFallback: true,
+    };
+  }
+
   return {
     highlightedSentence: target,
     timeline,
-    praise: 'Nice work writing about your own day! 😊',
+    praise: 'Nice work writing clearly about your day! 😊',
     fix:
       hintStep === 1
-        ? 'I think one verb or detail can be clearer.'
-        : 'Check the verb tense and missing details here.',
+        ? 'I think you can check small words or add one detail.'
+        : 'Look at spelling, connecting words, or extra details.',
     question:
       hintStep === 3
-        ? 'Can you check a dictionary and try this pattern?'
-        : 'Does the verb match past or future time?',
+        ? 'Can you add one detail using a pattern like this?'
+        : 'Is every word clear and complete in this sentence?',
     koreanHelp: {
-      praiseKo: '오늘 하루에 대해 영어로 잘 적어 주었어요.',
-      fixKo: '강조된 문장의 동사 시제나 빠진 내용을 사전과 함께 확인해 보세요.',
-      questionKo: '동사가 과거 또는 미래 시간에 맞게 쓰였나요?',
+      praiseKo: '오늘 하루에 대해 영어로 분명하게 잘 적어 주었어요.',
+      fixKo: '작은 단어나 철자를 확인하거나 짧은 설명을 하나 더해 볼 수 있어요.',
+      questionKo: '이 문장에 빠진 단어나 더 쓰고 싶은 내용이 있나요?',
     },
     examplePattern:
       timeline === 'future'
@@ -353,25 +495,42 @@ app.post('/api/coach/hint', async (req: Request, res: Response) => {
     return;
   }
 
-  const systemInstruction = `You are "Diary Partner", a kind, encouraging English writing coach for Korean Grade 3 middle school students (CEFR A2).
-Strict coaching rules:
-- Treat the diary's selected date (${safeDateLabel}) as "today". Events on this selected day are in the past (use past tense); plans for the day after this selected day ("tomorrow") are in the future (use will / be going to).
+  const systemInstruction = `You are "Diary Partner", a kind, accurate English writing coach for Korean Grade 3 middle school students (CEFR A2).
+
+Step 1 — ANALYZE FIRST before writing any feedback:
+- Carefully examine every sentence in the student's draft and identify ONLY errors that truly exist:
+  1. Unclear meaning or missing core parts (missing subject, verb, or object, e.g., "I watched with my friend").
+  2. Missing function words: prepositions, particles, or articles (e.g., missing "to" in "I went school", missing "in/at/of/for", missing "a/an/the").
+  3. Grammar, agreement, or word order (e.g., "I very like it", "It fun").
+  4. Genuine verb tense mismatches ONLY when a verb actually has the wrong tense for its timeframe (treat ${safeDateLabel} as "today": today's completed events use past tense; tomorrow's plans use will / be going to).
+  5. Wrong word choice or unnatural collocation.
+  6. Spelling or punctuation.
+
+Step 2 — NEVER INVENT ERRORS:
+- Check whether the verb tense in the sentence is ALREADY correct (for example, "I went school" already has the correct past tense verb "went" — its real issue is the missing preposition "to", NOT verb tense!).
+- If the verb tense is already correct, you MUST set verbTenseAlreadyCorrect=true and NEVER mention verb tense, past tense, future tense, or changing the verb's time in praise, fix, question, or koreanHelp.
+- If a sentence has no real grammar/spelling errors, do NOT invent one; set chosenCategory to "none", praise the accurate sentence, and invite one optional detail.
+
+Step 3 — PRIORITIZE THE MOST IMPORTANT ERROR:
+- If there are multiple errors in the draft or within one sentence, prioritize the most critical error that affects meaning or core sentence structure first (meaning/missing core words > missing prepositions/articles/particles > grammar/word order > genuine verb tense mismatch > word choice > spelling).
+
+Strict coaching & formatting rules:
 - Do NOT rewrite the student's text or show any corrected version of the student's sentence.
 - Do NOT ask for personal information.
-- Give exactly 1 specific praise, 1 point to fix (prioritize: meaning > missing parts > grammar > spelling), and 1 guiding question.
+- Give exactly 1 specific praise, 1 point to fix grounded in the real chosen error, and 1 guiding question about that same real error.
 - Keep every English sentence easy (CEFR A2) and UNDER 15 words per sentence.
 - Use at most ONE emoji across the whole response.
 - Never use the words "wrong", "bad", "mistake", "error", or numeric scores.
 - Never judge the student's feelings or private life.
 - End the question field with a question mark (?).
 - If you are not sure about what the student meant, start the fix with "I think..." and tell them to check a dictionary or textbook, and set isUncertain to true.
-- Select ONE exact sentence or clause from the student's draft as highlightedSentence (if previousHighlight is provided and still in the draft, keep focusing on it).
+- Select ONE exact sentence or clause from the student's draft as highlightedSentence (if previousHighlight is provided and still in the draft, keep focusing on it unless it already has no real errors).
 - For timeline: classify whether highlightedSentence talks about "past", "today", or "future" relative to the selected diary date.
-- Hint ladder behavior:
-  - hintStep 1: Mark the place and give Praise + gentle Fix + Question.
-  - hintStep 2: Name the specific problem clearly (e.g., missing object, past tense verb, future form) with a sharper Question, still NO corrected sentence.
-  - hintStep 3: Provide examplePattern showing the same grammar/writing pattern using a COMPLETELY DIFFERENT topic/sentence (never reuse the student's exact words or write their corrected sentence).
-- Provide easy, warm Korean translations in koreanHelp (praiseKo, fixKo, questionKo) without giving away the English answer.`;
+- Hint ladder behavior (always matching the ACTUAL error category):
+  - hintStep 1: Mark the sentence and give Praise + gentle Fix + Question pointing to the real error type.
+  - hintStep 2: Name the specific real problem clearly (e.g., missing preposition "to"/"in"/"of", missing article "a"/"the", missing object, word order, spelling, OR tense ONLY if chosenCategory is verb_tense) with a sharper Question, still NO corrected sentence.
+  - hintStep 3: Provide examplePattern showing the same grammar/writing pattern (e.g., proper preposition or article usage if that is the real error) using a COMPLETELY DIFFERENT topic/sentence (never reuse the student's exact words or write their corrected sentence).
+- Provide easy, warm Korean translations in koreanHelp (praiseKo, fixKo, questionKo) matching the exact real error without giving away the English answer.`;
 
   const prompt = `Selected Diary Date ("Today"): ${safeDateLabel}
 Student Level: Level ${safeLevel}
@@ -390,11 +549,86 @@ ${draft}
       contents: prompt,
       config: {
         systemInstruction,
-        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM },
         responseMimeType: 'application/json',
         responseSchema: {
           type: Type.OBJECT,
           properties: {
+            analysis: {
+              type: Type.OBJECT,
+              description: 'Analyze every sentence for real errors BEFORE writing any feedback.',
+              properties: {
+                candidateIssues: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      sentence: {
+                        type: Type.STRING,
+                        description: 'Exact sentence from the draft.',
+                      },
+                      errorCategory: {
+                        type: Type.STRING,
+                        enum: [
+                          'meaning_or_missing_object',
+                          'missing_preposition_article_or_particle',
+                          'word_order_or_grammar',
+                          'verb_tense',
+                          'word_choice',
+                          'spelling',
+                          'none',
+                        ],
+                      },
+                      verbTenseAlreadyCorrect: {
+                        type: Type.BOOLEAN,
+                        description: 'True if the verb tense in this sentence already matches its timeframe.',
+                      },
+                      evidence: {
+                        type: Type.STRING,
+                        description: 'Exact phrase or missing spot proving this real error exists.',
+                      },
+                      priorityRank: {
+                        type: Type.INTEGER,
+                        description: '1 = most critical error; higher = less critical.',
+                      },
+                    },
+                    required: [
+                      'sentence',
+                      'errorCategory',
+                      'verbTenseAlreadyCorrect',
+                      'evidence',
+                      'priorityRank',
+                    ],
+                  },
+                },
+                chosenCategory: {
+                  type: Type.STRING,
+                  enum: [
+                    'meaning_or_missing_object',
+                    'missing_preposition_article_or_particle',
+                    'word_order_or_grammar',
+                    'verb_tense',
+                    'word_choice',
+                    'spelling',
+                    'none',
+                  ],
+                },
+                chosenSentenceHasCorrectVerbTense: {
+                  type: Type.BOOLEAN,
+                  description: 'True if the chosen sentence already uses the right verb tense.',
+                },
+                chosenEvidence: {
+                  type: Type.STRING,
+                  description: 'Specific description of the real error selected for feedback.',
+                },
+              },
+              required: [
+                'candidateIssues',
+                'chosenCategory',
+                'chosenSentenceHasCorrectVerbTense',
+                'chosenEvidence',
+              ],
+            },
             highlightedSentence: {
               type: Type.STRING,
               description: 'Exact substring sentence from the student draft to highlight.',
@@ -410,11 +644,11 @@ ${draft}
             },
             fix: {
               type: Type.STRING,
-              description: 'One point to fix in easy A2 English under 15 words without giving the answer.',
+              description: 'One point to fix matching analysis.chosenCategory in easy A2 English under 15 words without giving the answer. Must NOT mention tense if chosenSentenceHasCorrectVerbTense is true.',
             },
             question: {
               type: Type.STRING,
-              description: 'One guiding question ending with ? under 15 words.',
+              description: 'One guiding question about analysis.chosenEvidence ending with ? under 15 words.',
             },
             koreanHelp: {
               type: Type.OBJECT,
@@ -435,6 +669,7 @@ ${draft}
             },
           },
           required: [
+            'analysis',
             'highlightedSentence',
             'timeline',
             'praise',
@@ -449,7 +684,12 @@ ${draft}
     });
 
     const rawText = (response.text ?? '').trim();
-    const parsed = JSON.parse(rawText) as HintPayload;
+    const parsed = JSON.parse(rawText) as HintPayload & {
+      analysis?: {
+        chosenCategory?: string;
+        chosenSentenceHasCorrectVerbTense?: boolean;
+      };
+    };
 
     const matchedHighlight = findBestSentenceMatch(
       draft,
@@ -458,10 +698,34 @@ ${draft}
         : parsed.highlightedSentence || ''
     );
 
+    const rawFix = parsed.fix || 'Look closely at the highlighted sentence.';
+    const rawQuestion = parsed.question || 'Can you check this highlighted part?';
+
+    // Guard against accidental tense mention when analysis explicitly verified tense was already correct
+    const tenseWasVerifiedCorrect =
+      parsed.analysis?.chosenCategory !== 'verb_tense' &&
+      parsed.analysis?.chosenSentenceHasCorrectVerbTense === true;
+    const mentionsTenseInappropriately =
+      tenseWasVerifiedCorrect &&
+      /\b(verb\s+tense|past\s+tense|future\s+tense|present\s+tense)\b/i.test(
+        `${rawFix} ${rawQuestion}`
+      );
+
+    if (mentionsTenseInappropriately) {
+      res.json(
+        buildFallbackHint(
+          draft,
+          safeHintStep,
+          matchedHighlight
+        )
+      );
+      return;
+    }
+
     const sanitized = limitEmojis(
       sanitizeCoachText(parsed.praise || 'You wrote clearly about your day.'),
-      sanitizeCoachText(parsed.fix || 'Look closely at the highlighted sentence.'),
-      ensureQuestionEndsWithMark(sanitizeCoachText(parsed.question || 'Can you check the verb here?'))
+      sanitizeCoachText(rawFix),
+      ensureQuestionEndsWithMark(sanitizeCoachText(rawQuestion))
     );
 
     const safeTimeline: 'past' | 'today' | 'future' =
@@ -478,7 +742,7 @@ ${draft}
       koreanHelp: {
         praiseKo: parsed.koreanHelp?.praiseKo || '오늘 일기를 잘 작성했어요.',
         fixKo: parsed.koreanHelp?.fixKo || '강조된 부분을 살펴보세요.',
-        questionKo: parsed.koreanHelp?.questionKo || '문장의 동사와 단어를 다시 확인해 볼까요?',
+        questionKo: parsed.koreanHelp?.questionKo || '강조된 부분의 단어와 문장을 다시 확인해 볼까요?',
       },
       examplePattern:
         parsed.examplePattern || 'Yesterday, I visited a bookstore with my cousin.',
@@ -574,7 +838,7 @@ app.post('/api/coach/evaluate', async (req: Request, res: Response) => {
       config: {
         systemInstruction: `You are "Diary Partner", a kind English coach for Korean middle school students (CEFR A2).
 Compare the Original Draft (specifically the Highlighted Target Sentence) with the Student's Rewritten Diary.
-Determine if the student fixed the targeted writing point (e.g., added the missing object, fixed the past/future verb tense, or clarified meaning).
+Determine if the student fixed the targeted writing point shown in Coach Fix Hint Given (for example, added a missing preposition/article/object, fixed word choice or word order, fixed spelling, or fixed verb tense if tense was the target).
 Keep encouragement under 15 words in easy A2 English, never use "wrong/bad/mistake/score", and do NOT output a full corrected paragraph.`,
         thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
         responseMimeType: 'application/json',
